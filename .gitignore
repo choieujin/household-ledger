@@ -1,0 +1,6 @@
+# Never commit personal ledger data
+*.xlsx
+*.xls
+*.csv
+*.json
+.DS_Store
