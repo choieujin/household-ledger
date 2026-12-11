@@ -11,7 +11,7 @@
   --plane:#f6f6f4; --surface:#ffffff; --ink:#191919; --ink2:#666666; --ink3:#8c8c8c;
   --hair:#e7e7e7; --axis:#c2c2c2; --ring:rgba(11,11,11,.10);
   --p0:#257de0; --p1:#f47230; --p2:#00b894; --p3:#f2a600; --p4:#ee7fac; --p5:#008a17; --p6:#6a4ce2; --p7:#ec4647;
-  --good:#006c10; --bad:#c0392b;
+  --good:#006c10; --bad:#c0392b; --sav:#4f37c9;
   --edited:#fff6dc; --edited-bar:#d99a00; --selected:#eef4fd;
   --btn:#191919; --btn-ink:#ffffff; --chip:#f0f0ee;
   font-family: system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", "Segoe UI", sans-serif;
@@ -22,7 +22,7 @@
     --plane:#0b0b0b; --surface:#191919; --ink:#efefef; --ink2:#9c9c9c; --ink3:#777777;
     --hair:#303030; --axis:#474747; --ring:rgba(255,255,255,.10);
     --p0:#338ced; --p1:#e76624; --p2:#00a888; --p3:#d28e05; --p4:#e24d8b; --p5:#0aac23; --p6:#9887ef; --p7:#eb6263;
-    --good:#53c556; --bad:#ff7b72;
+    --good:#53c556; --bad:#ff7b72; --sav:#b0a4f5;
     --edited:#33290f; --edited-bar:#d99a00; --selected:#1b2838;
     --btn:#efefef; --btn-ink:#111111; --chip:#262626;
   }
@@ -65,7 +65,7 @@ button,input,select{font:inherit;color:inherit}
 .months button.on{background:var(--btn);color:var(--btn-ink);border-color:var(--btn)}
 
 /* cards */
-.cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.cards{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}
 .card{background:var(--surface);border:1px solid var(--ring);border-radius:12px;padding:14px 16px}
 .card .k{color:var(--ink2);font-size:12.5px}
 .card .v{font-size:24px;font-weight:650;letter-spacing:-.02em;margin-top:4px}
@@ -142,12 +142,14 @@ table.tx tr.selected td{background:var(--selected)}
 .c-amt{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 .c-amt.inc{color:var(--good)}
 .c-amt.trf{color:var(--ink3)}
+.c-amt.sav{color:var(--sav)}
 .c-amt .refund{font-size:10.5px;margin-right:4px;padding:0 4px;border-radius:4px;background:var(--chip);color:var(--ink2)}
 .c-pay{max-width:180px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ink2);font-size:12.5px}
 table.tx select{height:28px;border-radius:6px;border:1px solid transparent;background:transparent;padding:0 4px;max-width:132px;cursor:pointer}
 table.tx select:hover,table.tx select:focus{border-color:var(--axis);background:var(--surface)}
-table.tx select.t-수입{color:var(--good)}
-table.tx select.t-이체{color:var(--ink2)}
+table.tx select.t-inc{color:var(--good)}
+table.tx select.t-sav{color:var(--sav)}
+table.tx select.t-trf{color:var(--ink2)}
 table.tx select.chg{font-weight:600}
 .f-memo{width:100%;min-width:110px;height:28px;border:1px solid transparent;border-radius:6px;background:transparent;padding:0 6px}
 .f-memo:hover,.f-memo:focus{border-color:var(--axis);background:var(--surface)}
@@ -175,6 +177,9 @@ dialog .df{display:flex;gap:8px;justify-content:flex-end;padding:12px 18px 16px;
 dialog .df .btn:first-child{margin-right:auto}
 .foot{margin-top:28px;color:var(--ink3);font-size:12px;text-align:center}
 
+@media (max-width:1100px){
+  .cards{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
 @media (max-width:900px){
   .cards{grid-template-columns:repeat(2,minmax(0,1fr))}
   .grid2{grid-template-columns:minmax(0,1fr)}
@@ -324,7 +329,8 @@ dialog .df .btn:first-child{margin-right:auto}
    Storage & constants
    ============================================================ */
 const LS = { rows:'hhl.rows.v1', rules:'hhl.rules.v1', people:'hhl.people.v1', alias:'hhl.alias.v1' };
-const TYPES = ['지출','수입','이체'];
+const TYPES = ['지출','수입','저축/투자','이체'];
+const TKEY = { '지출':'exp', '수입':'inc', '저축/투자':'sav', '이체':'trf' };
 const UNC = '미분류';
 const DEF = {
   '지출': {
@@ -350,6 +356,12 @@ const DEF = {
     '온라인결제':['앱스토어','결제/충전'],
   },
   '수입': { '급여':[], '상여':[], '사업수입':[], '금융수입':['이자','배당'], '용돈':[], '기타수입':[] },
+  '저축/투자': {
+    '저축':['적금','예금','파킹통장'],
+    '투자':['주식','펀드/ETF','채권','가상자산'],
+    '연금':['연금저축','IRP','개인연금'],
+    '청약':[],
+  },
   '이체': { '내계좌이체':[], '이체':[], '저축':[], '투자':[], '카드대금':[], '대출':[], '현금':[] },
 };
 
@@ -743,8 +755,8 @@ function exportXlsx(){
   const sum = [['월','구분','대분류', ...ps, '합계'].map(h => ({ v:h, s:ST.head }))];
   for (const m of ms){
     const mr = list.filter(r => r.date.startsWith(m));
-    for (const type of ['수입','지출']){
-      const sign = type === '지출' ? -1 : 1;
+    for (const type of ['수입','지출','저축/투자']){
+      const sign = type === '수입' ? 1 : -1;
       const agg = new Map();
       for (const r of mr){ if (r.type !== type) continue; const a = agg.get(r.cat1) || {}; a[r.person] = (a[r.person] || 0) + sign * r.amount; agg.set(r.cat1, a); }
       const cats = [...agg.entries()].map(([c, a]) => [c, a, ps.reduce((s, p) => s + (a[p] || 0), 0)]).sort((x, y) => y[2] - x[2]);
@@ -754,6 +766,8 @@ function exportXlsx(){
     }
     const net = ps.map(p => mr.reduce((s, r) => s + (r.person === p && (r.type === '수입' || r.type === '지출') ? r.amount : 0), 0));
     sum.push([m, { v:'순수익 (수입-지출)', s:ST.bold }, '', ...net.map(v => ({ v, s:ST.bnum })), { v:net.reduce((s, v) => s + v, 0), s:ST.bnum }]);
+    const left = ps.map((p, i) => net[i] + mr.reduce((s, r) => s + (r.person === p && r.type === '저축/투자' ? r.amount : 0), 0));
+    sum.push([m, { v:'저축·투자 후 남은 돈', s:ST.bold }, '', ...left.map(v => ({ v, s:ST.bnum })), { v:left.reduce((s, v) => s + v, 0), s:ST.bnum }]);
     sum.push([]);
   }
   const blob = buildXlsx([
@@ -783,11 +797,13 @@ function allMonths(){ return [...new Set(rows.map(r => r.date.slice(0, 7)))].sor
 function monthRows(){ return ui.month === 'all' ? rows : rows.filter(r => r.date.startsWith(ui.month)); }
 function peopleIn(list){ const s = new Set(list.map(r => r.person)); return people.filter(p => s.has(p)); }
 function totals(list){
-  const t = { inc:0, exp:0, by:{} };
+  // inc: money in; exp, sav: money out shown as positive (refunds / withdrawals reduce them)
+  const t = { inc:0, exp:0, sav:0, by:{} };
   for (const r of list){
-    const b = t.by[r.person] || (t.by[r.person] = { inc:0, exp:0 });
+    const b = t.by[r.person] || (t.by[r.person] = { inc:0, exp:0, sav:0 });
     if (r.type === '수입'){ t.inc += r.amount; b.inc += r.amount; }
     else if (r.type === '지출'){ t.exp -= r.amount; b.exp -= r.amount; }
+    else if (r.type === '저축/투자'){ t.sav -= r.amount; b.sav -= r.amount; }
   }
   return t;
 }
@@ -844,8 +860,12 @@ function renderSummary(){
       <div class="sub">${ps.map(p => pline(p, t.by[p]?.inc || 0)).join('')}</div></div>
     <div class="card"><div class="k">지출</div><div class="v">${won(t.exp)}<small>원</small></div>
       <div class="sub">${ps.map(p => pline(p, t.by[p]?.exp || 0)).join('')}</div></div>
+    <div class="card" title="저축·투자로 넣은 돈에서 찾은 돈(만기·이자 등)을 뺀 금액"><div class="k">저축/투자 (순입금)</div><div class="v">${won(t.sav)}<small>원</small></div>
+      <div class="sub">${ps.map(p => pline(p, t.by[p]?.sav || 0)).join('')}</div></div>
     <div class="card"><div class="k">순수익 (수입 − 지출)</div><div class="v ${net < 0 ? 'neg' : ''}">${net > 0 ? '+' : ''}${won(net)}<small>원</small></div>
-      <div class="sub"><span>${rate == null ? '이 기간 수입 없음' : rate >= 0 ? `수입의 ${rate}% 남음` : '수입보다 지출이 많아요'}</span><span>이체는 수입·지출에서 빠져요</span></div></div>
+      <div class="sub"><span>${rate == null ? '이 기간 수입 없음' : rate >= 0 ? `수입의 ${rate}% 남음` : '수입보다 지출이 많아요'}</span>
+        <span class="pp">저축·투자 후 남은 돈<b class="${net - t.sav < 0 ? 'neg' : ''}">${won(net - t.sav)}</b></span>
+        <span>이체는 합계에서 빠져요</span></div></div>
     <div class="card"><div class="k">분류 손보기</div><div class="v">${edited}<small>건 고침</small></div>
       <div class="sub">
         <button type="button" class="linkish" data-status="unc">대분류 미분류 ${unc}건 보기</button>
@@ -943,9 +963,9 @@ function renderTrend(){
   if (ms.length < 2) return;
   const body = [...ms].sort().map(m => {
     const t = totals(rows.filter(r => r.date.startsWith(m))), net = t.inc - t.exp;
-    return `<tr><td>${monthLabel(m)}</td><td>${won(t.inc)}</td><td>${won(t.exp)}</td><td class="${net < 0 ? 'neg' : ''}">${net > 0 ? '+' : ''}${won(net)}</td></tr>`;
+    return `<tr><td>${monthLabel(m)}</td><td>${won(t.inc)}</td><td>${won(t.exp)}</td><td>${won(t.sav)}</td><td class="${net < 0 ? 'neg' : ''}">${net > 0 ? '+' : ''}${won(net)}</td></tr>`;
   }).join('');
-  $('#trend').innerHTML = `<table class="mini"><thead><tr><th>월</th><th>수입</th><th>지출</th><th>순수익</th></tr></thead><tbody>${body}</tbody></table>`;
+  $('#trend').innerHTML = `<table class="mini"><thead><tr><th>월</th><th>수입</th><th>지출</th><th>저축/투자</th><th>순수익</th></tr></thead><tbody>${body}</tbody></table>`;
 }
 function optionHtml(list, value, { keep = true, blank = null, add = false } = {}){
   let l = [...list];
@@ -985,10 +1005,10 @@ function visibleRows(){
 function rowHtml(r){
   const ch = isChanged(r), sel = ui.sel.has(r.id);
   const orig = `원래 분류: ${clsLabel(r.o)}`;
-  const amtCls = r.type === '수입' ? 'inc' : r.type === '이체' ? 'trf' : '';
+  const amtCls = TKEY[r.type] || '';
   const refund = r.type === '지출' && r.amount > 0 ? '<span class="refund">환불</span>' : '';
   const ruled = rules[r.desc] && clsLabel(rules[r.desc]) === clsLabel(r) ? '<span class="rule" title="분류 규칙이 적용된 내용">규칙</span>' : '';
-  const s = (f, list) => `<select data-f="${f}" class="t-${esc(r.type)}${r[f] !== r.o[f] ? ' chg' : ''}"${ch ? ` title="${esc(orig)}"` : ''} aria-label="${f}">${optionHtml(list, r[f], { add: f !== 'type' })}</select>`;
+  const s = (f, list) => `<select data-f="${f}" class="t-${TKEY[r.type] || 'other'}${r[f] !== r.o[f] ? ' chg' : ''}"${ch ? ` title="${esc(orig)}"` : ''} aria-label="${f}">${optionHtml(list, r[f], { add: f !== 'type' })}</select>`;
   return `<tr data-id="${r.id}" class="${ch ? 'edited' : ''}${sel ? ' selected' : ''}">
     <td class="c-sel"><input type="checkbox" class="sel" ${sel ? 'checked' : ''} aria-label="선택"></td>
     <td class="c-date">${r.date.slice(5).replace('-', '.')} <em>${dowOf(r.date)}</em><small>${hhmm(r.sec)}</small></td>
