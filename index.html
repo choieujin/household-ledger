@@ -203,6 +203,7 @@ dialog .df .btn:first-child{margin-right:auto}
       <button class="btn" id="btnAdd" type="button">＋ 엑셀 파일 추가</button>
       <button class="btn quiet" id="btnRules" type="button">분류 규칙</button>
       <button class="btn quiet" id="btnCsv" type="button" disabled>CSV</button>
+      <button class="btn quiet" id="btnHtml" type="button" disabled title="지금 보는 가계부를 읽기 전용 HTML 파일로 저장">HTML</button>
       <button class="btn primary" id="btnXlsx" type="button" disabled>엑셀 다운로드</button>
       <button class="btn quiet" id="btnReset" type="button" disabled>초기화</button>
     </div>
@@ -226,7 +227,7 @@ dialog .df .btn:first-child{margin-right:auto}
         <li>뱅크샐러드 앱에서 각자 한 달치 가계부를 엑셀로 내보냅니다.</li>
         <li>두 사람 파일을 이 화면에 함께 끌어다 놓습니다. 이름은 파일 안의 '이름' 칸에서 자동으로 가져옵니다.</li>
         <li>표에서 <b>타입·대분류·소분류</b>를 고칩니다. 같은 가맹점이 매달 나오면 <b>규칙</b>으로 저장해 두면 다음 달부터 자동으로 분류돼요.</li>
-        <li><b>엑셀 다운로드</b>로 정리된 파일(내역 + 요약 시트)을 받아 보관합니다.</li>
+        <li><b>엑셀 다운로드</b>로 정리된 파일(내역 + 요약 시트)을 받아 보관합니다. 보기·인쇄용 사본은 <b>HTML</b>로 받을 수 있어요.</li>
       </ol>
     </div>
   </section>
@@ -787,7 +788,100 @@ function exportCsv(){
     lines.push([r.date, hhmm(r.sec) + ':' + pad(r.sec % 60), r.person, r.type, r.cat1, r.cat2, r.desc, r.amount, r.cur, r.pay, r.memo,
       ch ? r.o.type : '', ch ? r.o.cat1 : '', ch ? r.o.cat2 : ''].map(q).join(','));
   }
-  downloadBlob(new Blob(['﻿' + lines.join('\r\n')], { type:'text/csv;charset=utf-8' }), `가계부_${tag}.csv`);
+  downloadBlob(new Blob(['\uFEFF' + lines.join('\r\n')], { type:'text/csv;charset=utf-8' }), `가계부_${tag}.csv`);
+}
+
+/* Read-only HTML copy of the current view: one self-contained file, no network needed. */
+const REPORT_CSS = `
+.report .rhead{border-bottom:1px solid var(--hair)}
+.report .rhead .wrap{padding-top:18px;padding-bottom:14px}
+.report .rhead h1{font-size:20px;margin:0;letter-spacing:-.01em}
+.report .rhead p{margin:4px 0 0;color:var(--ink2);font-size:13px}
+.report .cards{grid-template-columns:repeat(4,minmax(0,1fr));margin-top:18px}
+.report .crow{cursor:default}
+.report .legend span{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 10px;border-radius:999px;border:1px solid var(--ring);font-size:12.5px}
+.report .tablewrap{max-height:none}
+.report table.tx{min-width:860px}
+.report table.tx td{padding:7px 8px}
+.report .ty.t-inc{color:var(--good)} .report .ty.t-sav{color:var(--sav)} .report .ty.t-trf{color:var(--ink2)}
+.report .c-memo{color:var(--ink2);font-size:12.5px}
+@media (max-width:900px){.report .cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:520px){.report .cards{grid-template-columns:minmax(0,1fr)}}
+@media print{
+  body.report{background:#fff;font-size:11px}
+  .report #q,.report #tip{display:none}
+  .report .card,.report .panel .phead,.report .cats,.report .svgchart{break-inside:avoid}
+  .report .tablewrap{overflow:visible;border:0}
+  .report table.tx{min-width:0}
+  .report *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}`;
+const REPORT_JS = `(function(){
+var tip=document.getElementById('tip');
+document.addEventListener('mousemove',function(e){
+  var t=e.target.closest&&e.target.closest('[data-tip]');
+  if(!t){tip.classList.remove('show');return;}
+  tip.textContent=t.getAttribute('data-tip');tip.classList.add('show');
+  var w=tip.offsetWidth,h=tip.offsetHeight,x=e.clientX+14,y=e.clientY+14;
+  if(x+w>innerWidth-8)x=e.clientX-w-14; if(y+h>innerHeight-8)y=e.clientY-h-14;
+  tip.style.left=x+'px';tip.style.top=y+'px';
+});
+var q=document.getElementById('q'),rb=document.getElementById('rb'),cnt=document.getElementById('cnt');
+q.addEventListener('input',function(){
+  var s=q.value.trim().toLowerCase(),n=0;
+  for(var i=0;i<rb.rows.length;i++){var tr=rb.rows[i],ok=!s||tr.textContent.toLowerCase().indexOf(s)>=0;tr.hidden=!ok;if(ok)n++;}
+  cnt.textContent=n+'건';
+});
+})();`;
+function reportRowHtml(r){
+  const ch = isChanged(r), k = TKEY[r.type] || '';
+  const refund = r.type === '지출' && r.amount > 0 ? '<span class="refund">환불</span>' : '';
+  return `<tr${ch ? ` class="edited" data-tip="${esc('원래 분류: ' + clsLabel(r.o))}"` : ''}>`
+    + `<td class="c-date">${r.date.slice(5).replace('-', '.')} <em>${dowOf(r.date)}</em><small>${hhmm(r.sec)}</small></td>`
+    + `<td><span class="who"><i class="dot" style="background:${pColor(r.person)}"></i>${esc(r.person)}</span></td>`
+    + `<td class="ty t-${k}">${esc(r.type)}</td><td>${esc(r.cat1)}</td><td>${esc(r.cat2)}</td>`
+    + `<td class="c-desc" title="${esc(r.desc)}">${esc(r.desc)}</td>`
+    + `<td class="c-amt ${k}">${refund}${r.amount > 0 ? '+' : ''}${won(r.amount)}</td>`
+    + `<td class="c-pay" title="${esc(r.pay)}">${esc(r.pay)}</td><td class="c-memo">${esc(r.memo)}</td></tr>`;
+}
+function exportHtml(){
+  const { list, tag } = exportScope();
+  if (!list.length) return toast('내보낼 거래가 없어요');
+  const ps = peopleIn(list), legend = legendHtml(ps, false);
+  const chart = timeChart(list, ps, 640);
+  const trend = ui.month === 'all' ? trendHtml() : '';
+  const d = new Date(), saved = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const title = `우리집 가계부 · ${periodLabel()}`;
+  const css = document.querySelector('style').textContent + REPORT_CSS;
+  const html = `<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${esc(title)}</title>
+<style>${css}</style>
+</head>
+<body class="report">
+<header class="rhead"><div class="wrap"><h1>${esc(title)}</h1><p>${esc(ps.join(', '))} · ${list.length}건 · ${saved} 저장</p></div></header>
+<main class="wrap">
+<section class="cards">${summaryCardsHtml(list, ps, false)}</section>
+<div class="grid2">
+<section class="panel"><div class="phead"><div><h2>대분류별 지출</h2></div><div class="legend">${legend}</div></div><div class="cats">${catChartHtml(list, ps, '')}</div></section>
+<section class="panel"><div class="phead"><div><h2>${chart.title}</h2><p class="hint">${chart.hint}</p></div><div class="legend">${legend}</div></div><div class="svgchart">${chart.svg}</div></section>
+</div>
+${trend ? `<section class="panel"><div class="phead"><div><h2>월별 흐름</h2></div></div>${trend}</section>` : ''}
+<section class="panel">
+<div class="tbar"><h2>거래 내역 <span class="count" id="cnt">${list.length}건</span></h2><input type="search" id="q" placeholder="내용·분류·결제수단·메모 검색" aria-label="거래 검색"></div>
+<div class="tablewrap"><table class="tx"><thead><tr><th>날짜</th><th>사람</th><th>타입</th><th>대분류</th><th>소분류</th><th>내용</th><th style="text-align:right">금액</th><th>결제수단</th><th>메모</th></tr></thead>
+<tbody id="rb">${sortChrono(list).map(reportRowHtml).join('')}</tbody></table></div>
+</section>
+<p class="foot">우리집 가계부에서 저장한 읽기 전용 사본입니다. 노란 줄은 분류를 고친 거래이고, 마우스를 올리면 원래 분류가 보여요.</p>
+</main>
+<div id="tip" role="tooltip"></div>
+<script>${REPORT_JS}<\/script>
+</body>
+</html>`;
+  downloadBlob(new Blob([html], { type:'text/html;charset=utf-8' }), `가계부_${tag}.html`);
+  toast(`가계부_${tag}.html 을 내려받았어요 (${list.length}건)`);
 }
 
 /* ============================================================
@@ -833,7 +927,7 @@ function allCat1(){ const s = new Set(); TYPES.forEach(t => cat1List(t).forEach(
 function renderAll(){
   const has = rows.length > 0;
   $('#empty').hidden = has; $('#app').hidden = !has;
-  ['#btnXlsx', '#btnCsv', '#btnReset'].forEach(s => $(s).disabled = !has);
+  ['#btnXlsx', '#btnCsv', '#btnHtml', '#btnReset'].forEach(s => $(s).disabled = !has);
   if (!has){ $('#subtitle').textContent = '뱅크샐러드 엑셀을 합쳐 보는 가계부'; return; }
   const ms = allMonths();
   if (!ui.month || (ui.month !== 'all' && !ms.includes(ui.month))) ui.month = ms[0];
@@ -846,16 +940,13 @@ function renderMonths(ms){
   const btn = (v, label) => `<button type="button" data-m="${v}" class="${ui.month === v ? 'on' : ''}">${label}</button>`;
   $('#months').innerHTML = ms.map(m => btn(m, monthLabel(m))).join('') + (ms.length > 1 ? btn('all', '전체') : '');
 }
-function renderSummary(){
-  const list = monthRows(), ps = peopleIn(list), t = totals(list);
-  const label = ui.month === 'all' ? '전체 기간' : monthLabel(ui.month);
-  $('#subtitle').textContent = `${label} · ${ps.join(', ')} · ${list.length}건`;
+function periodLabel(){ return ui.month === 'all' ? '전체 기간' : monthLabel(ui.month); }
+function summaryCardsHtml(list, ps, withFix){
+  const t = totals(list);
   const pline = (p, v) => `<span class="pp"><i class="dot" style="background:${pColor(p)}"></i>${esc(p)}<b>${won(v)}</b></span>`;
   const net = t.inc - t.exp;
   const rate = t.inc > 0 ? Math.round(net / t.inc * 100) : null;
-  const edited = list.filter(isChanged).length;
-  const unc = list.filter(r => r.cat1 === UNC).length;
-  $('#cards').innerHTML = `
+  let h = `
     <div class="card"><div class="k">수입</div><div class="v">${won(t.inc)}<small>원</small></div>
       <div class="sub">${ps.map(p => pline(p, t.by[p]?.inc || 0)).join('')}</div></div>
     <div class="card"><div class="k">지출</div><div class="v">${won(t.exp)}<small>원</small></div>
@@ -865,33 +956,49 @@ function renderSummary(){
     <div class="card"><div class="k">순수익 (수입 − 지출)</div><div class="v ${net < 0 ? 'neg' : ''}">${net > 0 ? '+' : ''}${won(net)}<small>원</small></div>
       <div class="sub"><span>${rate == null ? '이 기간 수입 없음' : rate >= 0 ? `수입의 ${rate}% 남음` : '수입보다 지출이 많아요'}</span>
         <span class="pp">저축·투자 후 남은 돈<b class="${net - t.sav < 0 ? 'neg' : ''}">${won(net - t.sav)}</b></span>
-        <span>이체는 합계에서 빠져요</span></div></div>
+        <span>이체는 합계에서 빠져요</span></div></div>`;
+  if (withFix){
+    const edited = list.filter(isChanged).length, unc = list.filter(r => r.cat1 === UNC).length;
+    h += `
     <div class="card"><div class="k">분류 손보기</div><div class="v">${edited}<small>건 고침</small></div>
       <div class="sub">
         <button type="button" class="linkish" data-status="unc">대분류 미분류 ${unc}건 보기</button>
         <button type="button" class="linkish" data-status="edited">고친 항목 ${edited}건 보기</button>
       </div></div>`;
-  const legend = ps.map(p => `<button type="button" data-rename="${esc(p)}" title="눌러서 이름 바꾸기"><i class="dot" style="background:${pColor(p)}"></i>${esc(p)}</button>`).join('');
-  $('#legend1').innerHTML = legend; $('#legend2').innerHTML = legend;
-  renderCatChart(list, ps);
-  renderTimeChart(list, ps);
-  renderTrend();
+  }
+  return h;
 }
-function renderCatChart(list, ps){
+function legendHtml(ps, interactive){
+  return ps.map(p => interactive
+    ? `<button type="button" data-rename="${esc(p)}" title="눌러서 이름 바꾸기"><i class="dot" style="background:${pColor(p)}"></i>${esc(p)}</button>`
+    : `<span><i class="dot" style="background:${pColor(p)}"></i>${esc(p)}</span>`).join('');
+}
+function renderSummary(){
+  const list = monthRows(), ps = peopleIn(list);
+  $('#subtitle').textContent = `${periodLabel()} · ${ps.join(', ')} · ${list.length}건`;
+  $('#cards').innerHTML = summaryCardsHtml(list, ps, true);
+  const legend = legendHtml(ps, true);
+  $('#legend1').innerHTML = legend; $('#legend2').innerHTML = legend;
+  $('#catChart').innerHTML = catChartHtml(list, ps, ui.type === '지출' ? ui.cat1 : '');
+  renderTimeChart(list, ps);
+  const trend = trendHtml();
+  $('#trendPanel').hidden = !trend;
+  $('#trend').innerHTML = trend;
+}
+function catChartHtml(list, ps, activeCat){
   const agg = new Map();
   for (const r of list){ if (r.type !== '지출') continue; const a = agg.get(r.cat1) || {}; a[r.person] = (a[r.person] || 0) - r.amount; agg.set(r.cat1, a); }
   const data = [...agg.entries()].map(([cat, v]) => ({ cat, v, total: ps.reduce((s, p) => s + (v[p] || 0), 0) }))
     .filter(d => d.total > 0).sort((a, b) => b.total - a.total);
-  const el = $('#catChart');
-  if (!data.length){ el.innerHTML = '<div class="empty-note">이 기간에는 지출이 없어요</div>'; return; }
+  if (!data.length) return '<div class="empty-note">이 기간에는 지출이 없어요</div>';
   const max = data[0].total, grand = data.reduce((s, d) => s + d.total, 0);
-  el.innerHTML = data.map(d => {
+  return data.map(d => {
     const tip = `${d.cat}  ${won(d.total)}원 (${Math.round(d.total / grand * 100)}%)\n` + ps.filter(p => d.v[p]).map(p => `${p}  ${won(d.v[p])}원`).join('\n');
     const segs = ps.map(p => {
       const v = Math.max(0, d.v[p] || 0); if (!v) return '';
       return `<span class="seg" style="width:${(v / max * 96).toFixed(2)}%;background:${pColor(p)}"></span>`;
     }).join('');
-    return `<div class="crow ${ui.type === '지출' && ui.cat1 === d.cat ? 'on' : ''}" data-cat="${esc(d.cat)}" data-tip="${esc(tip)}">
+    return `<div class="crow ${activeCat && activeCat === d.cat ? 'on' : ''}" data-cat="${esc(d.cat)}" data-tip="${esc(tip)}">
       <div class="clab">${esc(d.cat)}</div><div class="ctrack">${segs}</div><div class="cval">${won(d.total)}</div></div>`;
   }).join('');
 }
@@ -903,16 +1010,18 @@ function roundedTop(x, y, w, h, r){
   r = Math.min(r, w / 2, h);
   return `M${x},${y + h}V${y + r}Q${x},${y} ${x + r},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h}Z`;
 }
-function renderTimeChart(list, ps){
+// Stacked bars of spending per day (or per month when the view spans several months).
+function timeChart(list, ps, W){
   const ms = [...new Set(list.map(r => r.date.slice(0, 7)))].sort();
-  const monthly = ui.month === 'all' && ms.length > 1;
-  $('#dailyTitle').textContent = monthly ? '월별 지출' : '일별 지출';
-  $('#dailyHint').textContent = monthly ? '사람별로 쌓은 달마다의 지출 합계 (환불 반영)' : '사람별로 쌓은 하루 지출 합계 (환불 반영)';
+  const monthly = ms.length > 1;
+  const title = monthly ? '월별 지출' : '일별 지출';
+  const hint = monthly ? '사람별로 쌓은 달마다의 지출 합계 (환불 반영)' : '사람별로 쌓은 하루 지출 합계 (환불 반영)';
   let buckets;
   if (monthly){
     buckets = ms.map(m => ({ key:m, label:`${+m.slice(5)}월`, title:monthLabel(m), v:{} }));
   } else {
-    const ym = ms[ms.length - 1] || ui.month; const [y, m] = ym.split('-').map(Number);
+    const ym = ms[0] || (ui.month !== 'all' && ui.month) || new Date().toISOString().slice(0, 7);
+    const [y, m] = ym.split('-').map(Number);
     const days = new Date(Date.UTC(y, m, 0)).getUTCDate();
     buckets = Array.from({ length:days }, (_, i) => { const d = `${ym}-${pad(i + 1)}`; return { key:d, label:String(i + 1), title:`${m}월 ${i + 1}일 (${dowOf(d)})`, v:{} }; });
   }
@@ -922,15 +1031,14 @@ function renderTimeChart(list, ps){
     const i = idx.get(monthly ? r.date.slice(0, 7) : r.date); if (i == null) continue;
     buckets[i].v[r.person] = (buckets[i].v[r.person] || 0) - r.amount;
   }
-  const el = $('#dailyChart');
-  const W = Math.max(320, Math.round(el.clientWidth || 560)), H = 230, ml = 46, mr = 6, mt = 10, mb = 24;
+  const H = 230, ml = 46, mr = 6, mt = 10, mb = 24;
   const iw = W - ml - mr, ih = H - mt - mb;
   const tot = buckets.map(b => ps.reduce((s, p) => s + Math.max(0, b.v[p] || 0), 0));
   const maxV = Math.max(1, ...tot);
   const step = niceStep(maxV, 4), top = Math.ceil(maxV / step) * step;
   const band = iw / buckets.length, bw = Math.max(3, Math.min(30, band * 0.62));
   const yOf = v => mt + ih - v / top * ih;
-  let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${monthly ? '월별' : '일별'} 지출 막대 그래프">`;
+  let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${title} 막대 그래프">`;
   for (let v = 0; v <= top + 1e-6; v += step){
     const y = yOf(v).toFixed(1);
     s += `<line x1="${ml}" x2="${W - mr}" y1="${y}" y2="${y}" class="${v === 0 ? 'axis' : 'grid'}"/>`;
@@ -955,17 +1063,23 @@ function renderTimeChart(list, ps){
     const tip = `${b.title}\n` + (tot[i] ? ps.filter(p => b.v[p]).map(p => `${p}  ${won(b.v[p])}원`).join('\n') + (ps.length > 1 ? `\n합계  ${won(tot[i])}원` : '') : '지출 없음');
     s += `<rect class="hit" x="${(ml + band * i).toFixed(1)}" y="${mt}" width="${band.toFixed(1)}" height="${ih}" data-tip="${esc(tip)}"/>`;
   });
-  el.innerHTML = s + '</svg>';
+  return { title, hint, svg: s + '</svg>' };
 }
-function renderTrend(){
+function renderTimeChart(list, ps){
+  const el = $('#dailyChart');
+  const c = timeChart(list, ps, Math.max(320, Math.round(el.clientWidth || 560)));
+  $('#dailyTitle').textContent = c.title;
+  $('#dailyHint').textContent = c.hint;
+  el.innerHTML = c.svg;
+}
+function trendHtml(){
   const ms = allMonths();
-  $('#trendPanel').hidden = ms.length < 2;
-  if (ms.length < 2) return;
+  if (ms.length < 2) return '';
   const body = [...ms].sort().map(m => {
     const t = totals(rows.filter(r => r.date.startsWith(m))), net = t.inc - t.exp;
     return `<tr><td>${monthLabel(m)}</td><td>${won(t.inc)}</td><td>${won(t.exp)}</td><td>${won(t.sav)}</td><td class="${net < 0 ? 'neg' : ''}">${net > 0 ? '+' : ''}${won(net)}</td></tr>`;
   }).join('');
-  $('#trend').innerHTML = `<table class="mini"><thead><tr><th>월</th><th>수입</th><th>지출</th><th>저축/투자</th><th>순수익</th></tr></thead><tbody>${body}</tbody></table>`;
+  return `<table class="mini"><thead><tr><th>월</th><th>수입</th><th>지출</th><th>저축/투자</th><th>순수익</th></tr></thead><tbody>${body}</tbody></table>`;
 }
 function optionHtml(list, value, { keep = true, blank = null, add = false } = {}){
   let l = [...list];
@@ -1134,6 +1248,7 @@ $('#dropZone').onkeydown = e => { if (e.key === 'Enter' || e.key === ' '){ e.pre
 $('#fileInput').onchange = async e => { await importFiles(e.target.files); e.target.value = ''; };
 $('#btnXlsx').onclick = exportXlsx;
 $('#btnCsv').onclick = exportCsv;
+$('#btnHtml').onclick = exportHtml;
 $('#btnReset').onclick = () => {
   if (!confirm('불러온 거래 내역을 이 브라우저에서 모두 지울까요?\n(분류 규칙은 남겨 둡니다. 필요하면 먼저 엑셀로 내려받으세요.)')) return;
   rows = []; people = []; ui.sel.clear(); ui.month = null;
