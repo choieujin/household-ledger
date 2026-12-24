@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>가계부</title>
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<style>
+:root{
+  --ink:#2f2f2f; --ink2:#8b8b8b; --ink3:#b4b4b4; --line:#ececec; --soft:#f6f6f4; --seg:#f1f1ef;
+  --teal:#45b195; --teal-soft:#d7efe8; --blue:#4a7fd6; --purple:#8b6cc9; --gray:#a7a7a7; --red:#e0574f;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:#fff;color:var(--ink);
+  font:14px/1.45 -apple-system,BlinkMacSystemFont,"Pretendard","Apple SD Gothic Neo","Noto Sans KR","Segoe UI",sans-serif;
+  -webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;cursor:pointer}
+.wrap{padding:4px 2px 8px}
+.head{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:0 0 14px}
+.head h1{margin:0;font-size:20px;font-weight:700;letter-spacing:-.2px}
+.month{display:flex;align-items:center;gap:2px;color:var(--ink2);font-size:15px}
+.month b{color:var(--ink);font-weight:600;min-width:96px;text-align:center}
+.month button{border:0;background:none;width:28px;height:28px;border-radius:8px;color:var(--ink2);font-size:16px}
+.month button:hover:not(:disabled){background:var(--soft)}
+.month button:disabled{opacity:.3;cursor:default}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{border:1px solid var(--line);background:#fff;border-radius:999px;padding:5px 13px;font-size:13px}
+.chip:hover{border-color:#d8d8d8}
+.chip.on{background:var(--ink);border-color:var(--ink);color:#fff}
+.chip.x{background:var(--soft);border-color:transparent;padding-right:10px}
+.chip.x::after{content:"✕";margin-left:6px;font-size:11px;color:var(--ink2)}
+.head .chips{margin-left:auto}
+.card{border:1px solid var(--line);border-radius:16px;padding:18px 20px;background:#fff}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:0;padding:16px 4px;margin-bottom:14px}
+.stat{padding:2px 16px;border-left:1px solid var(--line)}
+.stat:first-child{border-left:0}
+.stat .k{font-size:13px;color:var(--ink2);display:flex;align-items:center;gap:6px}
+.stat .v{font-size:22px;font-weight:700;letter-spacing:-.3px;margin-top:2px;white-space:nowrap}
+.stat .v small{font-size:14px;font-weight:500;margin-left:2px}
+.stat .s{font-size:12px;color:var(--ink3);margin-top:2px}
+.dot{width:8px;height:8px;border-radius:50%;display:inline-block;flex:none}
+.t-지출{background:var(--teal)} .t-수입{background:#fff;box-shadow:inset 0 0 0 2px var(--ink2)}
+.t-저축투자{background:var(--purple)} .t-이체{background:var(--gray)}
+.neg{color:var(--red)}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:14px;align-items:start}
+.seg{display:inline-flex;background:var(--seg);border-radius:12px;padding:4px;gap:2px}
+.seg button{border:0;background:none;border-radius:9px;padding:7px 14px;color:var(--ink2);font-size:14px}
+.seg button.on{background:#fff;color:var(--ink);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.06)}
+.row-top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px}
+.total{color:var(--ink2);font-size:15px;white-space:nowrap}
+.bars{display:flex;flex-direction:column;gap:2px;margin-bottom:22px}
+.bar{display:grid;grid-template-columns:88px 1fr 92px;align-items:center;gap:12px;padding:6px 6px;border:0;background:none;border-radius:10px;text-align:left}
+.bar:hover{background:var(--soft)}
+.bar.on{background:var(--teal-soft)}
+.bar .n{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bar .track{height:10px;border-radius:99px;background:transparent}
+.bar .fill{height:10px;border-radius:99px;background:var(--teal);min-width:6px}
+.bar .a{text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
+.bars .more{border:0;background:none;color:var(--ink2);font-size:13px;text-decoration:underline;text-underline-offset:3px;padding:6px;align-self:flex-start}
+.empty{color:var(--ink3);padding:18px 6px;font-size:13px}
+.cal-h{display:flex;justify-content:space-between;align-items:baseline;margin:0 0 10px}
+.cal-h b{font-size:16px}
+.cal-h span{color:var(--ink2);font-size:14px}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:5px}
+.cal .w{text-align:center;color:var(--ink2);font-size:13px;padding:2px 0 4px}
+.cal .d{position:relative;height:58px;border-radius:9px;background:var(--soft);border:1.5px solid transparent;padding:5px 7px;text-align:left}
+.cal .d.blank{background:none;cursor:default}
+.cal .d .n{font-size:13px;color:var(--ink2)}
+.cal .d .a{position:absolute;right:7px;bottom:5px;font-size:12px;font-weight:600;font-variant-numeric:tabular-nums}
+.cal .d.on{border-color:var(--ink)}
+.cal .d:not(.blank):hover{border-color:#cfcfcf}
+.cal .d.on:hover{border-color:var(--ink)}
+.list-h{display:flex;align-items:baseline;gap:8px;margin-bottom:6px}
+.list-h b{font-size:16px}
+.list-h span{color:var(--ink2)}
+.filters{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 4px}
+.list{max-height:760px;overflow:auto;margin:0 -6px;padding:0 6px}
+.day{display:flex;justify-content:space-between;align-items:baseline;padding:16px 0 8px;border-bottom:1px solid var(--line)}
+.day b{font-size:15px;font-weight:600}
+.day b i{font-style:normal;color:var(--ink2);font-weight:400;margin-left:6px}
+.day span{color:var(--ink2);font-size:13px}
+.tx{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 0}
+.tx .m{min-width:0}
+.tx .m b{font-weight:500}
+.tx .m em{font-style:normal;color:var(--ink2);font-size:13px;margin-left:8px}
+.tx .amt{font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.tx .amt.in{color:var(--blue)}
+.foot{color:var(--ink3);font-size:12px;margin-top:12px;text-align:right}
+.status{padding:40px 8px;color:var(--ink2);text-align:center;line-height:1.8}
+.status b{color:var(--ink)}
+.status .chip{margin-top:10px}
+.link{border:0;background:none;padding:0;color:var(--ink2);text-decoration:underline;text-underline-offset:3px;font-size:12px}
+.warn{color:var(--red)}
+.list-h .hint{margin-left:auto;color:var(--ink3);font-size:12px}
+a.tx{color:inherit;text-decoration:none;border-radius:10px;margin:0 -8px;padding:10px 8px}
+a.tx:hover{background:var(--soft)}
+@media (max-width:760px){
+  .grid{grid-template-columns:1fr}
+  .stats{grid-template-columns:repeat(2,1fr);row-gap:14px}
+  .stat:nth-child(3){border-left:0}
+  .head .chips{margin-left:0}
+}
+</style>
+</head>
+<body>
+<div class="wrap" id="app"><div class="status">불러오는 중…</div></div>
+<script>
+(() => {
+// The Apps Script deployment id comes from the address #s=…; it is the only thing that opens the data, so it never goes in this file.
+const SCRIPT_ID = (new URLSearchParams(location.hash.slice(1)).get('s') || '').replace(/[^\w-]/g, '');
+const API = 'https://script.google.com/macros/s/' + SCRIPT_ID + '/exec';
+const TYPES = ['지출', '수입', '저축/투자', '이체'];
+const DOW = ['일','월','화','수','목','금','토'];
+const ui = { month: '', person: '', tab: '지출', cat: '', day: '', allCats: false };
+let PEOPLE = [], ROWS = [], MONTHS = [], loadedAt = 0, loading = false, error = '';
+const app = document.getElementById('app');
+
+const won = n => Math.round(n).toLocaleString('ko-KR');
+const shortWon = n => { const a = Math.abs(n);
+  if (a >= 1e8) return (n / 1e8).toFixed(1).replace(/\.0$/, '') + '억';
+  if (a >= 1e4) return Math.round(n / 1e4).toLocaleString('ko-KR') + '만';
+  return won(n); };
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+const tcls = y => 't-' + String(y).replace('/', '');
+// how much a row counts toward its type's total: money out is positive for 지출·저축/투자, 이체 counts money sent out
+const val = r => r.y === '수입' ? r.a : r.y === '이체' ? (r.a < 0 ? -r.a : 0) : -r.a;
+const monthLabel = ym => { const [y, m] = ym.split('-'); return `${y}년 ${+m}월`; };
+const mdLabel = d => `${+d.slice(5, 7)}/${+d.slice(8, 10)}`;
+const dowOf = d => DOW[new Date(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)).getDay()];
+const sum = (list, f) => list.reduce((s, r) => s + f(r), 0);
+const safeUrl = u => /^https:\/\/(www\.)?notion\.(so|com)\//.test(u) || /^https:\/\/app\.notion\.com\//.test(u) ? u : '';
+
+async function load(){
+  if (loading) return;
+  loading = true;
+  try {
+    if (!SCRIPT_ID) throw new Error('위젯 주소 끝에 #s=… 가 없어요. 설치할 때 받은 주소를 그대로 넣어 주세요.');
+    const res = await fetch(API, { cache: 'no-store' });
+    const j = await res.json().catch(() => null);
+    if (!j) throw new Error('구글 스크립트에서 답을 받지 못했어요. 위젯 주소의 #s= 값과 스크립트 배포를 확인해 주세요.');
+    if (j.error) throw new Error('Notion 표를 읽지 못했어요. ' + j.error);
+    PEOPLE = j.people || [];
+    ROWS = (j.rows || []).map(r => ({ d:r[0], t:r[1], p:PEOPLE[r[2]] || '', y:r[3], c:r[4], s:r[5], n:r[6], a:+r[7] || 0, m:r[8], u:safeUrl(r[9] || '') }));
+    MONTHS = [...new Set(ROWS.map(r => r.d.slice(0, 7)))].sort();
+    if (!MONTHS.includes(ui.month)) { ui.month = MONTHS[MONTHS.length - 1] || ''; ui.cat = ''; ui.day = ''; }
+    if (ui.person && !PEOPLE.includes(ui.person)) ui.person = '';
+    loadedAt = Date.now(); error = '';
+  } catch (e) {
+    error = e.message || String(e);
+  } finally {
+    loading = false;
+    render();
+  }
+}
+
+function scoped(){ return ROWS.filter(r => r.d.startsWith(ui.month) && (!ui.person || r.p === ui.person)); }
+
+function footer(){
+  const at = loadedAt ? new Date(loadedAt).toLocaleTimeString('ko-KR', { hour:'numeric', minute:'2-digit' }) : '';
+  return `<div class="foot">${error && loadedAt ? `<span class="warn">${esc(error)}</span> · ` : ''}Notion 표 기준 · ${at} 불러옴 <button class="link" data-refresh>${loading ? '불러오는 중…' : '새로고침'}</button></div>`;
+}
+
+function render(){
+  if (!loadedAt){
+    app.innerHTML = `<div class="status">${error ? `<b>위젯을 띄우지 못했어요</b><br>${esc(error)}<br><button class="chip" data-refresh>다시 시도</button>` : '불러오는 중…'}</div>`;
+    return;
+  }
+  if (!MONTHS.length){ app.innerHTML = `<div class="status">Notion 표에 내역이 아직 없어요.</div>${footer()}`; return; }
+  const rows = scoped();
+  const inc = sum(rows.filter(r => r.y === '수입'), r => r.a);
+  const exp = sum(rows.filter(r => r.y === '지출'), r => -r.a);
+  const sav = sum(rows.filter(r => r.y === '저축/투자'), r => -r.a);
+  const net = inc - exp - sav;
+  const mi = MONTHS.indexOf(ui.month);
+  const tabRows = rows.filter(r => r.y === ui.tab);
+  const tabTotal = sum(tabRows, val);
+
+  const byCat = new Map();
+  for (const r of tabRows) byCat.set(r.c, (byCat.get(r.c) || 0) + val(r));
+  const cats = [...byCat].filter(([, v]) => v !== 0).sort((a, b) => b[1] - a[1]);
+  const maxCat = Math.max(1, ...cats.map(([, v]) => v));
+  const shownCats = ui.allCats ? cats : cats.slice(0, 8);
+
+  const [Y, M] = ui.month.split('-').map(Number);
+  const days = new Date(Y, M, 0).getDate();
+  const lead = (new Date(Y, M - 1, 1).getDay() + 6) % 7; // Monday first
+  const byDay = new Map();
+  for (const r of tabRows) byDay.set(r.d, (byDay.get(r.d) || 0) + val(r));
+  const maxDay = Math.max(1, ...[...byDay.values()]);
+  const now = new Date(), todayYm = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  const lastDay = ui.month < todayYm ? days : ui.month === todayYm ? now.getDate() : 0;
+  let noSpend = 0;
+  if (ui.tab === '지출') for (let i = 1; i <= lastDay; i++){ const k = `${ui.month}-${String(i).padStart(2, '0')}`; if (!(byDay.get(k) > 0)) noSpend++; }
+  let cal = ['월','화','수','목','금','토','일'].map(w => `<div class="w">${w}</div>`).join('');
+  for (let i = 0; i < lead; i++) cal += '<div class="d blank"></div>';
+  for (let i = 1; i <= days; i++){
+    const k = `${ui.month}-${String(i).padStart(2, '0')}`, v = byDay.get(k) || 0;
+    const bg = v > 0 ? `background:rgba(69,177,149,${(0.16 + 0.6 * Math.sqrt(v / maxDay)).toFixed(2)})` : '';
+    cal += `<button class="d${ui.day === k ? ' on' : ''}" data-day="${k}" style="${bg}"><span class="n">${i}</span>${v > 0 ? `<span class="a">${shortWon(v)}</span>` : ''}</button>`;
+  }
+
+  let list = rows;
+  if (ui.cat) list = list.filter(r => r.y === ui.tab && r.c === ui.cat);
+  if (ui.day) list = list.filter(r => r.d === ui.day);
+  list = [...list].sort((a, b) => (b.d + b.t).localeCompare(a.d + a.t));
+  let html = '', cur = '';
+  for (const r of list){
+    if (r.d !== cur){
+      cur = r.d;
+      const dayRows = list.filter(x => x.d === cur);
+      const dExp = sum(dayRows.filter(x => x.y === '지출'), x => -x.a);
+      const dInc = sum(dayRows.filter(x => x.y === '수입'), x => x.a);
+      const parts = [];
+      if (dExp) parts.push(`지출 ${won(dExp)}원`);
+      if (dInc) parts.push(`수입 +${won(dInc)}원`);
+      html += `<div class="day"><b>${mdLabel(cur)}<i>${dowOf(cur)}</i></b><span>${parts.join(' · ')}</span></div>`;
+    }
+    const meta = [r.c, r.m, ui.person ? '' : r.p].filter(Boolean).map(esc).join(' · ');
+    const amt = r.a < 0 ? won(-r.a) : '+' + won(r.a);
+    const inner = `<i class="dot ${tcls(r.y)}"></i><div class="m"><b>${esc(r.n) || '(내용 없음)'}</b><em>${meta}</em></div><span class="amt${r.a > 0 ? ' in' : ''}">${amt}</span>`;
+    html += r.u ? `<a class="tx" href="${esc(r.u)}" target="_blank" rel="noopener" title="Notion에서 열어 분류 바꾸기">${inner}</a>` : `<div class="tx">${inner}</div>`;
+  }
+
+  const filters = [ui.cat && `<button class="chip x" data-clear="cat">${esc(ui.cat)}</button>`,
+                   ui.day && `<button class="chip x" data-clear="day">${mdLabel(ui.day)} ${dowOf(ui.day)}</button>`].filter(Boolean).join('');
+
+  const scroll = app.querySelector('.list')?.scrollTop || 0;
+  app.innerHTML = `
+  <div class="head">
+    <h1>가계부</h1>
+    <div class="month"><button data-mv="-1" ${mi <= 0 ? 'disabled' : ''} aria-label="이전 달">‹</button><b>${monthLabel(ui.month)}</b><button data-mv="1" ${mi >= MONTHS.length - 1 ? 'disabled' : ''} aria-label="다음 달">›</button></div>
+    <div class="chips">${['', ...PEOPLE].map(p => `<button class="chip${ui.person === p ? ' on' : ''}" data-person="${esc(p)}">${p ? esc(p) : '전체'}</button>`).join('')}</div>
+  </div>
+  <div class="card stats">
+    <div class="stat"><div class="k"><i class="dot t-수입"></i>수입</div><div class="v">${won(inc)}<small>원</small></div></div>
+    <div class="stat"><div class="k"><i class="dot t-지출"></i>지출</div><div class="v">${won(exp)}<small>원</small></div></div>
+    <div class="stat"><div class="k"><i class="dot t-저축투자"></i>저축/투자</div><div class="v">${won(sav)}<small>원</small></div></div>
+    <div class="stat"><div class="k">순수익</div><div class="v${net < 0 ? ' neg' : ''}">${net < 0 ? '−' : ''}${won(Math.abs(net))}<small>원</small></div><div class="s">수입 − 지출 − 저축/투자</div></div>
+  </div>
+  <div class="grid">
+    <div class="card">
+      <div class="row-top">
+        <div class="seg">${TYPES.map(t => `<button class="${ui.tab === t ? 'on' : ''}" data-tab="${t}">${t}</button>`).join('')}</div>
+        <span class="total">${won(tabTotal)}원</span>
+      </div>
+      <div class="bars">${shownCats.length ? shownCats.map(([c, v]) => `
+        <button class="bar${ui.cat === c ? ' on' : ''}" data-cat="${esc(c)}"><span class="n">${esc(c)}</span><span class="track"><span class="fill" style="display:block;width:${Math.max(0, v) / maxCat * 100}%"></span></span><span class="a">${won(v)}</span></button>`).join('')
+        : '<div class="empty">이 달에는 내역이 없어요.</div>'}
+        ${cats.length > 8 ? `<button class="more" data-allcats>${ui.allCats ? '접기' : `${cats.length - 8}개 더`}</button>` : ''}
+      </div>
+      <div class="cal-h"><b>${ui.tab} 달력</b><span>${ui.tab === '지출' && lastDay ? `무지출 ${noSpend}일` : ''}</span></div>
+      <div class="cal">${cal}</div>
+    </div>
+    <div class="card">
+      <div class="list-h"><b>내역</b><span>${list.length}건</span><span class="hint">줄을 누르면 Notion에서 열려요</span></div>
+      ${filters ? `<div class="filters">${filters}</div>` : ''}
+      <div class="list">${html || '<div class="empty">조건에 맞는 내역이 없어요.</div>'}</div>
+    </div>
+  </div>
+  ${footer()}`;
+  const l = app.querySelector('.list'); if (l) l.scrollTop = scroll;
+}
+
+app.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const d = b.dataset;
+  if ('refresh' in d){ load(); return; }
+  if (d.mv){ const i = MONTHS.indexOf(ui.month) + +d.mv; if (MONTHS[i]){ ui.month = MONTHS[i]; ui.cat = ''; ui.day = ''; } }
+  else if ('person' in d){ ui.person = d.person; }
+  else if (d.tab){ ui.tab = d.tab; ui.cat = ''; ui.allCats = false; }
+  else if (d.cat){ ui.cat = ui.cat === d.cat ? '' : d.cat; }
+  else if (d.day){ ui.day = ui.day === d.day ? '' : d.day; }
+  else if (d.clear){ ui[d.clear] = ''; }
+  else if ('allcats' in d){ ui.allCats = !ui.allCats; }
+  else return;
+  render();
+});
+// Pick up edits made in the Notion table: reload every minute while visible, and when the page comes back into view.
+setInterval(() => { if (document.visibilityState === 'visible') load(); }, 60000);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && Date.now() - loadedAt > 15000) load(); });
+load();
+})();
+</script>
+</body>
+</html>
