@@ -1,0 +1,335 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>투자 포트폴리오</title>
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<style>
+:root{
+  --ink:#2f2f2f; --ink2:#8b8b8b; --ink3:#b4b4b4; --line:#ececec; --soft:#f6f6f4; --seg:#f1f1ef;
+  --teal:#45b195; --blue:#4a7fd6; --purple:#8b6cc9; --gray:#a7a7a7; --red:#e0574f;
+  --up:#e0574f; --down:#4a7fd6;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:#fff;color:var(--ink);
+  font:14px/1.45 -apple-system,BlinkMacSystemFont,"Pretendard","Apple SD Gothic Neo","Noto Sans KR","Segoe UI",sans-serif;
+  -webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;cursor:pointer}
+.wrap{padding:4px 2px 8px}
+.head{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:0 0 14px}
+.head h1{margin:0;font-size:20px;font-weight:700;letter-spacing:-.2px}
+.month{display:flex;align-items:center;gap:2px;color:var(--ink2);font-size:15px}
+.month b{color:var(--ink);font-weight:600;min-width:96px;text-align:center}
+.month button{border:0;background:none;width:28px;height:28px;border-radius:8px;color:var(--ink2);font-size:16px}
+.month button:hover:not(:disabled){background:var(--soft)}
+.month button:disabled{opacity:.3;cursor:default}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{border:1px solid var(--line);background:#fff;border-radius:999px;padding:5px 13px;font-size:13px}
+.chip:hover{border-color:#d8d8d8}
+.chip.on{background:var(--ink);border-color:var(--ink);color:#fff}
+.chip.x{background:var(--soft);border-color:transparent;padding-right:10px}
+.chip.x::after{content:"✕";margin-left:6px;font-size:11px;color:var(--ink2)}
+.chip.refresh{margin-left:auto}
+.chip.refresh:disabled{color:var(--ink2);cursor:default}
+.card{border:1px solid var(--line);border-radius:16px;padding:18px 20px;background:#fff}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);padding:16px 4px;margin-bottom:14px}
+.stat{padding:2px 16px;border-left:1px solid var(--line);min-width:0}
+.stat:first-child{border-left:0}
+.stat .k{font-size:13px;color:var(--ink2)}
+.stat .v{font-size:22px;font-weight:700;letter-spacing:-.3px;margin-top:2px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.stat .v small{font-size:14px;font-weight:500;margin-left:2px}
+.stat .s{font-size:12px;color:var(--ink3);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.up{color:var(--up)} .down{color:var(--down)}
+.stat .s.up{color:var(--up)} .stat .s.down{color:var(--down)}
+.grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:14px;align-items:stretch;margin-bottom:14px}
+.card-h{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 12px}
+.card-h b{font-size:16px}
+.card-h span{color:var(--ink2);font-size:13px}
+.seg{display:inline-flex;background:var(--seg);border-radius:12px;padding:4px;gap:2px}
+.seg button{border:0;background:none;border-radius:9px;padding:5px 12px;color:var(--ink2);font-size:13px}
+.seg button.on{background:#fff;color:var(--ink);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.06)}
+svg text{font-family:inherit}
+.trend svg{display:block;width:100%;height:auto}
+.alloc{display:grid;grid-template-columns:172px minmax(0,1fr);gap:16px;align-items:center}
+.alloc svg{display:block;width:172px;height:172px}
+.legend{display:flex;flex-direction:column;gap:2px;min-width:0}
+.lg{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;align-items:center;border:0;background:none;padding:6px 8px;border-radius:10px;text-align:left}
+.lg:hover{background:var(--soft)}
+.lg.on{background:var(--seg)}
+.lg .n{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:500}
+.lg .p{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.lg .p small{display:block;color:var(--ink2);font-size:12px}
+.dot{width:9px;height:9px;border-radius:50%;display:inline-block;flex:none}
+.accts{display:flex;flex-direction:column;gap:2px;margin-bottom:14px}
+.acct{display:grid;grid-template-columns:150px minmax(0,1fr) 130px 150px;gap:14px;align-items:center;padding:8px 6px;border:0;background:none;border-radius:10px;text-align:left;width:100%}
+.acct:hover{background:var(--soft)}
+.acct.on{background:var(--seg)}
+.acct .n{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.acct .track{height:10px;border-radius:99px;background:var(--soft);overflow:hidden}
+.acct .fill{display:block;height:10px;border-radius:99px;min-width:4px}
+.acct .a{text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
+.acct .r{text-align:right;font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.acct.miss .n,.acct.miss .a{color:var(--ink3);font-weight:500}
+.list-h{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px}
+.list-h b{font-size:16px}
+.list-h span{color:var(--ink2)}
+.list-h .chips{margin-left:auto}
+.hold{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;padding:11px 0;border-bottom:1px solid var(--line)}
+.hold:last-child{border-bottom:0}
+.hold .m{min-width:0}
+.hold .m b{font-weight:500;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hold .m em{font-style:normal;color:var(--ink2);font-size:12px}
+.hold .amt{text-align:right;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.hold .amt small{display:block;font-weight:400;font-size:12px;color:var(--ink2)}
+.empty{color:var(--ink3);padding:18px 6px;font-size:13px}
+.foot{color:var(--ink3);font-size:12px;margin-top:8px;text-align:right}
+.status{padding:40px 8px;color:var(--ink2);text-align:center;line-height:1.8}
+.status b{color:var(--ink)}
+.status .chip{margin-top:10px}
+.warn{color:var(--red)}
+@media (max-width:760px){
+  .grid{grid-template-columns:1fr}
+  .stats{grid-template-columns:repeat(2,1fr);row-gap:14px}
+  .stat:nth-child(3){border-left:0}
+  .acct{grid-template-columns:110px minmax(0,1fr) 110px}
+  .acct .r{display:none}
+  .alloc{grid-template-columns:1fr;justify-items:center}
+  .legend{width:100%}
+}
+</style>
+</head>
+<body>
+<div class="wrap" id="app"><div class="status">불러오는 중…</div></div>
+<script>
+(() => {
+// The Apps Script deployment id comes from the address #s=…; it is the only thing that opens the data, so it never goes in this file.
+const SCRIPT_ID = (new URLSearchParams(location.hash.slice(1)).get('s') || '').replace(/[^\w-]/g, '');
+const API = 'https://script.google.com/macros/s/' + SCRIPT_ID + '/exec?d=portfolio';
+const ASSET_COLORS = { '국내주식':'#45b195', '해외주식':'#4a7fd6', 'ETF':'#8b6cc9', '채권':'#e8a14b', '가상자산':'#e0b33c', '현금·예수금':'#a7a7a7', '기타':'#cfcfcf' };
+const ACCOUNT_COLORS = ['#45b195', '#4a7fd6', '#8b6cc9', '#e8a14b', '#e0574f', '#5bb8d6', '#a7a7a7', '#c98bb9'];
+const ui = { m: '', by: 'asset', acc: '', asset: '' };
+let ACC = new Map(), SNAP = [], HOLD = [], MONTHS = [], loadedAt = 0, loading = false, error = '';
+const app = document.getElementById('app');
+
+const won = n => Math.round(n).toLocaleString('ko-KR');
+const shortWon = n => { const a = Math.abs(n), s = n < 0 ? '−' : '';
+  if (a >= 1e8) return s + (a / 1e8).toFixed(a >= 1e9 ? 0 : 1).replace(/\.0$/, '') + '억';
+  if (a >= 1e4) return s + Math.round(a / 1e4).toLocaleString('ko-KR') + '만';
+  return s + won(a); };
+const signWon = n => (n > 0 ? '+' : n < 0 ? '−' : '') + won(Math.abs(n));
+const pct = r => (r > 0 ? '+' : r < 0 ? '−' : '') + Math.abs(r * 100).toFixed(2) + '%';
+const tone = n => n > 0 ? 'up' : n < 0 ? 'down' : '';
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+const monthLabel = d => `${d.slice(0, 4)}년 ${+d.slice(5, 7)}월`;
+const shortMonth = d => `${d.slice(2, 4)}.${d.slice(5, 7)}`;
+const qtyText = q => q == null ? '' : (+q).toLocaleString('ko-KR', { maximumFractionDigits: 4 });
+const accName = id => (ACC.get(id) || {}).name || '계좌';
+const sum = (list, f) => list.reduce((s, x) => s + f(x), 0);
+
+async function load(){
+  if (loading) return;
+  loading = true;
+  if (loadedAt) render();
+  try {
+    if (!SCRIPT_ID) throw new Error('위젯 주소 끝에 #s=… 가 없어요. 가계부 위젯과 같은 #s= 값을 넣어 주세요.');
+    const res = await fetch(API, { cache: 'no-store' });
+    const j = await res.json().catch(() => null);
+    if (!j) throw new Error('구글 스크립트에서 답을 받지 못했어요. 위젯 주소의 #s= 값과 스크립트 배포를 확인해 주세요.');
+    if (j.error) throw new Error('Notion 표를 읽지 못했어요. ' + j.error);
+    if (!j.snapshots) throw new Error('구글 스크립트가 포트폴리오를 아직 모르는 버전이에요. 스크립트를 새 버전으로 배포해 주세요.');
+    ACC = new Map((j.accounts || []).map(a => [a.id, a]));
+    SNAP = j.snapshots || [];
+    HOLD = j.holdings || [];
+    MONTHS = [...new Set(SNAP.filter(s => s.scope === '전체').map(s => s.d))].sort();
+    if (!MONTHS.includes(ui.m)) { ui.m = MONTHS[MONTHS.length - 1] || ''; ui.acc = ''; ui.asset = ''; }
+    loadedAt = Date.now(); error = '';
+  } catch (e) {
+    error = e.message || String(e);
+  } finally {
+    loading = false;
+    render();
+  }
+}
+
+function footer(){
+  const at = loadedAt ? new Date(loadedAt).toLocaleTimeString('ko-KR', { hour:'numeric', minute:'2-digit' }) : '';
+  return `<div class="foot">${error && loadedAt ? `<span class="warn">${esc(error)}</span> · ` : ''}Notion 월별 스냅샷·보유자산 기준 · ${at} 불러옴</div>`;
+}
+
+// 총자산 추이: area line of the 전체 기말자산 by month, the chosen month marked.
+function trendSvg(points){
+  const showRates = points.length > 1 && points.length <= 12;
+  const W = 460, H = showRates ? 206 : 190, L = 8, R = 8, T = 22, B = showRates ? 42 : 26;
+  const vals = points.map(p => p.end);
+  let lo = Math.min(...vals), hi = Math.max(...vals);
+  const pad = (hi - lo) * 0.15 || hi * 0.05 || 1; lo = Math.max(0, lo - pad); hi += pad;
+  const x = i => points.length === 1 ? W / 2 : L + (W - L - R) * i / (points.length - 1);
+  const y = v => T + (H - T - B) * (1 - (v - lo) / (hi - lo));
+  const line = points.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(p.end).toFixed(1)}`).join('');
+  const area = `${line}L${x(points.length - 1).toFixed(1)},${H - B}L${x(0).toFixed(1)},${H - B}Z`;
+  const step = Math.ceil(points.length / 8);
+  let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="총자산 추이">
+    <defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#45b195" stop-opacity=".28"/><stop offset="1" stop-color="#45b195" stop-opacity="0"/></linearGradient></defs>
+    <line x1="${L}" x2="${W - R}" y1="${H - B}" y2="${H - B}" stroke="#ececec"/>`;
+  if (points.length > 1) s += `<path d="${area}" fill="url(#g)"/><path d="${line}" fill="none" stroke="#45b195" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>`;
+  points.forEach((p, i) => {
+    const on = p.d === ui.m, cx = x(i).toFixed(1), cy = y(p.end).toFixed(1);
+    if (on) s += `<line x1="${cx}" x2="${cx}" y1="${T - 6}" y2="${H - B}" stroke="#2f2f2f" stroke-opacity=".12" stroke-dasharray="3 3"/>`;
+    s += `<circle cx="${cx}" cy="${cy}" r="${on ? 5 : 3}" fill="${on ? '#2f2f2f' : '#fff'}" stroke="${on ? '#2f2f2f' : '#45b195'}" stroke-width="2" data-pick="${p.d}" style="cursor:pointer"/>`;
+    if (on) { const anchor = i === 0 && points.length > 1 ? 'start' : i === points.length - 1 && points.length > 1 ? 'end' : 'middle';
+      s += `<text x="${cx}" y="${(+cy - 11).toFixed(1)}" text-anchor="${anchor}" font-size="12" font-weight="700" fill="#2f2f2f">${shortWon(p.end)}</text>`; }
+    const edge = points.length === 1 ? 'middle' : i === 0 ? 'start' : i === points.length - 1 ? 'end' : 'middle';
+    if (i % step === 0 || i === points.length - 1)
+      s += `<text x="${cx}" y="${H - B + 18}" text-anchor="${edge}" font-size="11" fill="${on ? '#2f2f2f' : '#8b8b8b'}">${shortMonth(p.d)}</text>`;
+    if (showRates && p.rate != null)
+      s += `<text x="${cx}" y="${H - B + 35}" text-anchor="${edge}" font-size="11" fill="${p.rate > 0 ? '#e0574f' : p.rate < 0 ? '#4a7fd6' : '#b4b4b4'}">${pct(p.rate)}</text>`;
+  });
+  return s + '</svg>';
+}
+
+// 자산 배분: donut of the chosen month's 원화평가금액, by 자산구분 or by 계좌.
+function donutSvg(parts, total){
+  const R = 64, C = 2 * Math.PI * R;
+  let off = 0, s = `<svg viewBox="0 0 172 172" role="img" aria-label="자산 배분"><g transform="rotate(-90 86 86)">
+    <circle cx="86" cy="86" r="${R}" fill="none" stroke="#f1f1ef" stroke-width="22"/>`;
+  for (const p of parts){
+    const len = total > 0 ? C * p.v / total : 0;
+    if (len <= 0) continue;
+    const dim = (ui.by === 'asset' ? ui.asset : ui.acc) && !p.on;
+    s += `<circle cx="86" cy="86" r="${R}" fill="none" stroke="${p.color}" stroke-width="22" stroke-dasharray="${Math.max(0, len - (parts.length > 1 ? 1.5 : 0)).toFixed(2)} ${C.toFixed(2)}" stroke-dashoffset="${(-off).toFixed(2)}" opacity="${dim ? .25 : 1}"/>`;
+    off += len;
+  }
+  return s + `</g><text x="86" y="80" text-anchor="middle" font-size="12" fill="#8b8b8b">총 평가금액</text>
+    <text x="86" y="101" text-anchor="middle" font-size="18" font-weight="700" fill="#2f2f2f">${shortWon(total)}</text></svg>`;
+}
+
+function render(){
+  if (!loadedAt){
+    app.innerHTML = `<div class="status">${error ? `<b>위젯을 띄우지 못했어요</b><br>${esc(error)}<br><button class="chip" data-refresh>다시 시도</button>` : '불러오는 중…'}</div>`;
+    return;
+  }
+  if (!MONTHS.length){ app.innerHTML = `<div class="status"><b>아직 확인 완료된 월말 결산이 없어요.</b><br>월별 자료 업로드에 잔고 파일을 올리고 처리 요청을 하면 여기에 나타나요.</div>${footer()}`; return; }
+  const mi = MONTHS.indexOf(ui.m);
+  const tot = SNAP.find(s => s.scope === '전체' && s.d === ui.m);
+  const prev = mi > 0 ? SNAP.find(s => s.scope === '전체' && s.d === MONTHS[mi - 1]) : null;
+  const included = tot.acc || [];
+  const accSnaps = SNAP.filter(s => s.scope === '계좌' && s.d === ui.m);
+  const snapOf = id => accSnaps.find(s => (s.acc || []).includes(id));
+  const color = new Map(included.map((id, i) => [id, ACCOUNT_COLORS[i % ACCOUNT_COLORS.length]]));
+  const holds = HOLD.filter(h => h.d === ui.m && (!included.length || included.includes(h.acc)));
+  const holdTotal = sum(holds, h => h.value);
+
+  // stats
+  const diff = prev ? tot.end - prev.end : null;
+  const stat = (k, v, s, cls = '', scls = '') => `<div class="stat"><div class="k">${k}</div><div class="v ${cls}">${v}</div><div class="s ${scls}">${s}</div></div>`;
+  const stats = [
+    stat('총자산', `${won(tot.end)}<small>원</small>`,
+      diff == null ? `계좌 ${included.length}개 합산` : `전월 대비 ${signWon(diff)}원`, '', diff == null ? '' : tone(diff)),
+    tot.pnl == null
+      ? stat('이번 달 손익', '—', mi === 0 ? '첫 결산이라 비교할 전월이 없어요' : '순입금을 확인할 수 없어 계산하지 않았어요')
+      : stat('이번 달 손익', `${signWon(tot.pnl)}<small>원</small>`, tot.rate == null ? '' : `수익률 ${pct(tot.rate)}`, tone(tot.pnl), tone(tot.rate)),
+    tot.cumPnl == null
+      ? stat('누적 손익', '—', '두 번째 결산부터 쌓여요')
+      : stat('누적 손익', `${signWon(tot.cumPnl)}<small>원</small>`, tot.cumRate == null ? '' : `누적 수익률 ${pct(tot.cumRate)}`, tone(tot.cumPnl), tone(tot.cumRate)),
+    stat('배당·이자', `${won(tot.income || 0)}<small>원</small>`, tot.net == null ? '순입금 정보 없음' : `순입금 ${signWon(tot.net)}원`),
+  ].join('');
+
+  // trend
+  const points = MONTHS.map(d => SNAP.find(s => s.scope === '전체' && s.d === d));
+  const trend = `<div class="card trend">
+    <div class="card-h"><b>총자산 추이</b><span>${points.length > 1 ? `${MONTHS.length}개월` : '2개월째부터 선으로 이어져요'}</span></div>
+    ${trendSvg(points)}
+  </div>`;
+
+  // allocation
+  const groups = new Map();
+  for (const h of holds){
+    const key = ui.by === 'asset' ? h.asset : h.acc;
+    groups.set(key, (groups.get(key) || 0) + h.value);
+  }
+  const parts = [...groups].filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).map(([k, v]) => ({
+    k, v, label: ui.by === 'asset' ? k : accName(k),
+    color: ui.by === 'asset' ? (ASSET_COLORS[k] || ASSET_COLORS['기타']) : (color.get(k) || '#cfcfcf'),
+    on: ui.by === 'asset' ? ui.asset === k : ui.acc === k }));
+  const legend = parts.map(p => `<button class="lg${p.on ? ' on' : ''}" data-${ui.by === 'asset' ? 'asset' : 'acc'}="${esc(p.k)}">
+      <i class="dot" style="background:${p.color}"></i><span class="n">${esc(p.label)}</span>
+      <span class="p">${holdTotal > 0 ? (p.v / holdTotal * 100).toFixed(1) : '0.0'}%<small>${shortWon(p.v)}</small></span></button>`).join('');
+  const alloc = `<div class="card">
+    <div class="card-h"><b>자산 배분</b><div class="seg"><button class="${ui.by === 'asset' ? 'on' : ''}" data-by="asset">자산구분</button><button class="${ui.by === 'account' ? 'on' : ''}" data-by="account">계좌</button></div></div>
+    ${parts.length ? `<div class="alloc">${donutSvg(parts, holdTotal)}<div class="legend">${legend}</div></div>` : '<div class="empty">이 달 보유자산이 없어요.</div>'}
+  </div>`;
+
+  // accounts
+  const missing = [...ACC.values()].filter(a => a.active && !included.includes(a.id));
+  const maxEnd = Math.max(1, ...included.map(id => (snapOf(id) || {}).end || 0));
+  const acctRows = included.map(id => {
+    const s = snapOf(id) || {}, share = tot.end > 0 && s.end != null ? s.end / tot.end * 100 : 0;
+    const r = s.pnl == null ? '<span style="color:var(--ink3)">첫 결산</span>'
+      : `<span class="${tone(s.pnl)}">${signWon(s.pnl)}</span>${s.rate == null ? '' : ` <span class="${tone(s.rate)}">${pct(s.rate)}</span>`}`;
+    return `<button class="acct${ui.acc === id ? ' on' : ''}" data-acc="${esc(id)}">
+      <span class="n">${esc(accName(id))}</span>
+      <span class="track"><span class="fill" style="width:${(s.end || 0) / maxEnd * 100}%;background:${color.get(id)}"></span></span>
+      <span class="a">${s.end == null ? '—' : won(s.end)}<small style="display:block;font-weight:400;font-size:12px;color:var(--ink2)">${share.toFixed(1)}%</small></span>
+      <span class="r">${r}</span></button>`;
+  }).join('') + missing.map(a => `<div class="acct miss"><span class="n">${esc(a.name)}</span><span class="track"></span><span class="a">—</span><span class="r" style="color:var(--ink3)">${+ui.m.slice(5, 7)}월 잔고 없음 · 합산 제외</span></div>`).join('');
+  const accts = `<div class="card accts">
+    <div class="card-h"><b>계좌별</b><span>${included.length}개 합산${missing.length ? ` · ${missing.length}개 제외` : ''}</span></div>${acctRows}
+  </div>`;
+
+  // holdings
+  let list = holds;
+  if (ui.acc) list = list.filter(h => h.acc === ui.acc);
+  if (ui.asset) list = list.filter(h => h.asset === ui.asset);
+  list = [...list].sort((a, b) => b.value - a.value);
+  const filters = [ui.acc && `<button class="chip x" data-clear="acc">${esc(accName(ui.acc))}</button>`,
+                   ui.asset && `<button class="chip x" data-clear="asset">${esc(ui.asset)}</button>`].filter(Boolean).join('');
+  const rows = list.map(h => {
+    const cash = h.asset === '현금·예수금';
+    const meta = [included.length > 1 && !ui.acc ? accName(h.acc) : '', h.asset,
+                  !cash && h.qty != null ? `${qtyText(h.qty)}주` : cash && h.cur && h.cur !== 'KRW' && h.qty != null ? `${qtyText(h.qty)} ${h.cur}` : ''].filter(Boolean).map(esc).join(' · ');
+    const sub = [`${holdTotal > 0 ? (h.value / holdTotal * 100).toFixed(1) : '0.0'}%`,
+                 h.rate == null ? '' : `<span class="${tone(h.rate)}">${pct(h.rate)}</span>`].filter(Boolean).join(' · ');
+    return `<div class="hold"><i class="dot" style="background:${ASSET_COLORS[h.asset] || ASSET_COLORS['기타']}"></i>
+      <div class="m"><b>${esc(h.name)}</b><em>${meta}</em></div>
+      <div class="amt">${won(h.value)}<small>${sub}</small></div></div>`;
+  }).join('');
+  const holdings = `<div class="card">
+    <div class="list-h"><b>보유 종목</b><span>${list.length}개</span>${filters ? `<div class="chips">${filters}</div>` : ''}</div>
+    ${rows || '<div class="empty">조건에 맞는 종목이 없어요.</div>'}
+  </div>`;
+
+  app.innerHTML = `
+  <div class="head">
+    <h1>투자 포트폴리오</h1>
+    <div class="month"><button data-mv="-1" ${mi <= 0 ? 'disabled' : ''} aria-label="이전 달">‹</button><b>${monthLabel(ui.m)}</b><button data-mv="1" ${mi >= MONTHS.length - 1 ? 'disabled' : ''} aria-label="다음 달">›</button></div>
+    <button class="chip refresh" data-refresh ${loading ? 'disabled' : ''}>${loading ? '불러오는 중…' : '↻ 새로고침'}</button>
+  </div>
+  <div class="card stats">${stats}</div>
+  <div class="grid">${trend}${alloc}</div>
+  ${accts}
+  ${holdings}
+  ${footer()}`;
+}
+
+app.addEventListener('click', e => {
+  const pick = e.target.closest('[data-pick]');
+  if (pick){ ui.m = pick.dataset.pick; ui.acc = ''; ui.asset = ''; render(); return; }
+  const b = e.target.closest('button'); if (!b) return;
+  const d = b.dataset;
+  if ('refresh' in d){ load(); return; }
+  if (d.mv){ const i = MONTHS.indexOf(ui.m) + +d.mv; if (MONTHS[i]){ ui.m = MONTHS[i]; ui.acc = ''; ui.asset = ''; } }
+  else if (d.by){ ui.by = d.by; }
+  else if (d.acc){ ui.acc = ui.acc === d.acc ? '' : d.acc; }
+  else if (d.asset){ ui.asset = ui.asset === d.asset ? '' : d.asset; }
+  else if (d.clear){ ui[d.clear] = ''; }
+  else return;
+  render();
+});
+// The tables are read when the widget opens and when the 새로고침 button is pressed.
+load();
+})();
+</script>
+</body>
+</html>
