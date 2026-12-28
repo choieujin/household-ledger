@@ -55,7 +55,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 .bar.on{background:var(--teal-soft)}
 .bar .n{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bar .track{height:10px;border-radius:99px;background:transparent}
-.bar .fill{height:10px;border-radius:99px;background:var(--teal);min-width:6px}
+.bar .bar-fill{height:10px;border-radius:99px;background:var(--teal);min-width:6px}
 .bar .a{text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
 .bars .more{border:0;background:none;color:var(--ink2);font-size:13px;text-decoration:underline;text-underline-offset:3px;padding:6px;align-self:flex-start}
 .empty{color:var(--ink3);padding:18px 6px;font-size:13px}
@@ -64,13 +64,17 @@ button{font:inherit;color:inherit;cursor:pointer}
 .cal-h span{color:var(--ink2);font-size:14px}
 .cal{display:grid;grid-template-columns:repeat(7,1fr);gap:5px}
 .cal .w{text-align:center;color:var(--ink2);font-size:13px;padding:2px 0 4px}
-.cal .d{position:relative;height:44px;border-radius:9px;background:var(--soft);border:1.5px solid transparent;padding:4px 7px;text-align:left}
+.cal .d{position:relative;height:var(--dh,44px);border-radius:9px;background:var(--soft);border:1.5px solid transparent;padding:4px 7px;text-align:left}
 .cal .d.blank{background:none;cursor:default}
 .cal .d .n{font-size:13px;color:var(--ink2)}
 .cal .d .a{position:absolute;right:7px;bottom:4px;font-size:12px;font-weight:600;font-variant-numeric:tabular-nums}
 .cal .d.on{border-color:var(--ink)}
 .cal .d:not(.blank):hover{border-color:#cfcfcf}
 .cal .d.on:hover{border-color:var(--ink)}
+.cal.tight .d{padding:2px 6px}
+.cal.tight .d .n{font-size:12px}
+.cal.tight .d .a{font-size:11px;bottom:2px;right:6px}
+.mo{font-style:normal;color:var(--ink2);font-weight:500;font-size:13px;margin-left:6px}
 .list-h{display:flex;align-items:baseline;gap:8px;margin-bottom:6px}
 .list-h b{font-size:16px}
 .list-h span{color:var(--ink2)}
@@ -101,6 +105,21 @@ a.tx:hover{background:var(--soft)}
   .stat:nth-child(3){border-left:0}
   .head .chips{margin-left:0}
 }
+/* One section per Notion embed (#…&v=summary|cats|cal|list): the section fills the embed and scrolls inside it. */
+.part .wrap{padding:0}
+.part .card{height:100vh;display:flex;flex-direction:column;padding:14px 16px;overflow:hidden}
+.part .fill{flex:1;min-height:0;overflow:auto}
+.part .head{margin:0 0 6px;gap:8px}
+.part .head h1{font-size:16px}
+.part .month{font-size:14px}
+.part .month b{min-width:84px}
+.part .stats{border:0;border-radius:0;padding:0;margin:0;align-content:center;row-gap:16px}
+.part .stat{padding:2px 12px}
+.part .row-top,.part .cal-h,.part .list-h{margin:0 0 8px}
+.part .bars{margin:0}
+.part .list{max-height:none}
+.part .foot{margin-top:4px}
+.part .status{height:100vh;display:flex;flex-direction:column;justify-content:center;padding:16px;border:1px solid var(--line);border-radius:16px;overflow:auto;word-break:break-all}
 </style>
 </head>
 <body>
@@ -108,13 +127,22 @@ a.tx:hover{background:var(--soft)}
 <script>
 (() => {
 // The Apps Script deployment id comes from the address #s=…; it is the only thing that opens the data, so it never goes in this file.
-const SCRIPT_ID = (new URLSearchParams(location.hash.slice(1)).get('s') || '').replace(/[^\w-]/g, '');
+const PARAMS = new URLSearchParams(location.hash.slice(1));
+const SCRIPT_ID = (PARAMS.get('s') || '').replace(/[^\w-]/g, '');
+// #…&v=… shows one section, sized to fit a Notion embed as it is created (no resizing needed); without it the whole dashboard shows.
+const VIEW = ['summary', 'cats', 'cal', 'list'].includes(PARAMS.get('v')) ? PARAMS.get('v') : '';
+if (VIEW) document.documentElement.classList.add('part');
 const API = 'https://script.google.com/macros/s/' + SCRIPT_ID + '/exec';
 const TYPES = ['지출', '수입', '저축/투자', '이체'];
 const DOW = ['일','월','화','수','목','금','토'];
 const ui = { month: '', person: '', tab: '지출', cat: '', day: '', allCats: false };
 let PEOPLE = [], ROWS = [], MONTHS = [], loadedAt = 0, loading = false, error = '';
 const app = document.getElementById('app');
+// The sections on one Notion page follow each other: month, person, type, category, day and 새로고침.
+const channel = 'BroadcastChannel' in window ? new BroadcastChannel('ledger-widget') : null;
+const SHARED = ['month', 'person', 'tab', 'cat', 'day'];
+const share = msg => { if (channel) channel.postMessage(msg || Object.fromEntries(SHARED.map(k => [k, ui[k]]))); };
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
 const won = n => Math.round(n).toLocaleString('ko-KR');
 const shortWon = n => { const a = Math.abs(n);
@@ -158,6 +186,7 @@ async function load(){
 function scoped(){ return ROWS.filter(r => r.d.startsWith(ui.month) && (!ui.person || r.p === ui.person)); }
 
 function footer(){
+  if (VIEW && VIEW !== 'summary') return '';
   const at = loadedAt ? new Date(loadedAt).toLocaleTimeString('ko-KR', { hour:'numeric', minute:'2-digit' }) : '';
   return `<div class="foot">${error && loadedAt ? `<span class="warn">${esc(error)}</span> · ` : ''}Notion 표 기준 · ${at} 불러옴</div>`;
 }
@@ -193,6 +222,8 @@ function render(){
   const lastDay = ui.month < todayYm ? days : ui.month === todayYm ? now.getDate() : 0;
   let noSpend = 0;
   if (ui.tab === '지출') for (let i = 1; i <= lastDay; i++){ const k = `${ui.month}-${String(i).padStart(2, '0')}`; if (!(byDay.get(k) > 0)) noSpend++; }
+  const weeks = Math.ceil((lead + days) / 7);
+  const dh = VIEW === 'cal' ? Math.round(clamp((innerHeight - 86 - 5 * weeks) / weeks, 26, 44)) : 44;
   let cal = ['월','화','수','목','금','토','일'].map(w => `<div class="w">${w}</div>`).join('');
   for (let i = 0; i < lead; i++) cal += '<div class="d blank"></div>';
   for (let i = 1; i <= days; i++){
@@ -226,58 +257,80 @@ function render(){
   const filters = [ui.cat && `<button class="chip x" data-clear="cat">${esc(ui.cat)}</button>`,
                    ui.day && `<button class="chip x" data-clear="day">${mdLabel(ui.day)} ${dowOf(ui.day)}</button>`].filter(Boolean).join('');
 
-  const scroll = app.querySelector('.list')?.scrollTop || 0;
-  app.innerHTML = `
-  <div class="head">
+  const mo = VIEW ? `<i class="mo">${+ui.month.slice(5, 7)}월</i>` : '';
+  const head = `<div class="head">
     <h1>가계부</h1>
     <div class="month"><button data-mv="-1" ${mi <= 0 ? 'disabled' : ''} aria-label="이전 달">‹</button><b>${monthLabel(ui.month)}</b><button data-mv="1" ${mi >= MONTHS.length - 1 ? 'disabled' : ''} aria-label="다음 달">›</button></div>
     <div class="chips">${['', ...PEOPLE].map(p => `<button class="chip${ui.person === p ? ' on' : ''}" data-person="${esc(p)}">${p ? esc(p) : '전체'}</button>`).join('')}</div>
     <button class="chip refresh" data-refresh ${loading ? 'disabled' : ''}>${loading ? '불러오는 중…' : '↻ 새로고침'}</button>
-  </div>
-  <div class="card stats">
+  </div>`;
+  const stats = `
     <div class="stat"><div class="k"><i class="dot t-수입"></i>수입</div><div class="v">${won(inc)}<small>원</small></div></div>
     <div class="stat"><div class="k"><i class="dot t-지출"></i>지출</div><div class="v">${won(exp)}<small>원</small></div></div>
     <div class="stat"><div class="k"><i class="dot t-저축투자"></i>저축/투자</div><div class="v">${won(sav)}<small>원</small></div></div>
-    <div class="stat"><div class="k">순수익</div><div class="v${net < 0 ? ' neg' : ''}">${net < 0 ? '−' : ''}${won(Math.abs(net))}<small>원</small></div><div class="s">수입 − 지출 − 저축/투자</div></div>
-  </div>
+    <div class="stat"><div class="k">순수익</div><div class="v${net < 0 ? ' neg' : ''}">${net < 0 ? '−' : ''}${won(Math.abs(net))}<small>원</small></div><div class="s">수입 − 지출 − 저축/투자</div></div>`;
+  const catsTop = `<div class="row-top">
+        <div class="seg">${TYPES.map(t => `<button class="${ui.tab === t ? 'on' : ''}" data-tab="${t}">${t}</button>`).join('')}</div>
+        <span class="total">${mo}${mo ? ' ' : ''}${won(tabTotal)}원</span>
+      </div>`;
+  const bars = `${shownCats.length ? shownCats.map(([c, v]) => `
+        <button class="bar${ui.cat === c ? ' on' : ''}" data-cat="${esc(c)}"><span class="n">${esc(c)}</span><span class="track"><span class="bar-fill" style="display:block;width:${Math.max(0, v) / maxCat * 100}%"></span></span><span class="a">${won(v)}</span></button>`).join('')
+        : '<div class="empty">이 달에는 내역이 없어요.</div>'}
+        ${cats.length > 8 ? `<button class="more" data-allcats>${ui.allCats ? '접기' : `${cats.length - 8}개 더`}</button>` : ''}`;
+  const calH = `<div class="cal-h"><b>${ui.tab} 달력${mo}</b><span>${ui.tab === '지출' && lastDay ? `무지출 ${noSpend}일` : ''}</span></div>`;
+  const calGrid = `<div class="cal${dh < 40 ? ' tight' : ''}" style="--dh:${dh}px">${cal}</div>`;
+  const listH = `<div class="list-h"><b>내역${mo}</b><span>${list.length}건</span><span class="hint">줄을 누르면 Notion에서 열려요</span></div>
+      ${filters ? `<div class="filters">${filters}</div>` : ''}`;
+  const listBody = html || '<div class="empty">조건에 맞는 내역이 없어요.</div>';
+
+  const scroll = [...app.querySelectorAll('.list, .fill')].map(e => e.scrollTop);
+  app.innerHTML =
+    VIEW === 'summary' ? `<div class="card">${head}<div class="stats fill">${stats}</div>${footer()}</div>` :
+    VIEW === 'cats' ? `<div class="card">${catsTop}<div class="bars fill">${bars}</div></div>` :
+    VIEW === 'cal' ? `<div class="card">${calH}<div class="fill">${calGrid}</div></div>` :
+    VIEW === 'list' ? `<div class="card">${listH}<div class="list fill">${listBody}</div></div>` :
+    `${head}
+  <div class="card stats">${stats}</div>
   <div class="grid">
     <div class="card">
-      <div class="row-top">
-        <div class="seg">${TYPES.map(t => `<button class="${ui.tab === t ? 'on' : ''}" data-tab="${t}">${t}</button>`).join('')}</div>
-        <span class="total">${won(tabTotal)}원</span>
-      </div>
-      <div class="bars">${shownCats.length ? shownCats.map(([c, v]) => `
-        <button class="bar${ui.cat === c ? ' on' : ''}" data-cat="${esc(c)}"><span class="n">${esc(c)}</span><span class="track"><span class="fill" style="display:block;width:${Math.max(0, v) / maxCat * 100}%"></span></span><span class="a">${won(v)}</span></button>`).join('')
-        : '<div class="empty">이 달에는 내역이 없어요.</div>'}
-        ${cats.length > 8 ? `<button class="more" data-allcats>${ui.allCats ? '접기' : `${cats.length - 8}개 더`}</button>` : ''}
-      </div>
-      <div class="cal-h"><b>${ui.tab} 달력</b><span>${ui.tab === '지출' && lastDay ? `무지출 ${noSpend}일` : ''}</span></div>
-      <div class="cal">${cal}</div>
+      ${catsTop}
+      <div class="bars">${bars}</div>
+      ${calH}
+      ${calGrid}
     </div>
     <div class="card">
-      <div class="list-h"><b>내역</b><span>${list.length}건</span><span class="hint">줄을 누르면 Notion에서 열려요</span></div>
-      ${filters ? `<div class="filters">${filters}</div>` : ''}
-      <div class="list">${html || '<div class="empty">조건에 맞는 내역이 없어요.</div>'}</div>
+      ${listH}
+      <div class="list">${listBody}</div>
     </div>
   </div>
   ${footer()}`;
-  const l = app.querySelector('.list'); if (l) l.scrollTop = scroll;
+  app.querySelectorAll('.list, .fill').forEach((e, i) => { e.scrollTop = scroll[i] || 0; });
 }
 
 app.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   const d = b.dataset;
-  if ('refresh' in d){ load(); return; }
+  if ('refresh' in d){ load(); share({ reload: true }); return; }
   if (d.mv){ const i = MONTHS.indexOf(ui.month) + +d.mv; if (MONTHS[i]){ ui.month = MONTHS[i]; ui.cat = ''; ui.day = ''; } }
   else if ('person' in d){ ui.person = d.person; }
   else if (d.tab){ ui.tab = d.tab; ui.cat = ''; ui.allCats = false; }
   else if (d.cat){ ui.cat = ui.cat === d.cat ? '' : d.cat; }
   else if (d.day){ ui.day = ui.day === d.day ? '' : d.day; }
   else if (d.clear){ ui[d.clear] = ''; }
-  else if ('allcats' in d){ ui.allCats = !ui.allCats; }
+  else if ('allcats' in d){ ui.allCats = !ui.allCats; render(); return; }
   else return;
+  share();
   render();
 });
+if (channel) channel.onmessage = e => {
+  const d = e.data || {};
+  if (d.reload){ load(); return; }
+  if (d.tab !== ui.tab) ui.allCats = false;
+  for (const k of SHARED) if (typeof d[k] === 'string') ui[k] = d[k];
+  if (loadedAt) render();
+};
+let resizing = 0;
+addEventListener('resize', () => { cancelAnimationFrame(resizing); resizing = requestAnimationFrame(() => { if (loadedAt) render(); }); });
 // The table is read when the widget opens and when the 새로고침 button is pressed.
 load();
 })();
