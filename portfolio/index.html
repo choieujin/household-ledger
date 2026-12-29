@@ -158,8 +158,8 @@ const signWon = n => (n > 0 ? '+' : n < 0 ? '−' : '') + won(Math.abs(n));
 const pct = r => (r > 0 ? '+' : r < 0 ? '−' : '') + Math.abs(r * 100).toFixed(2) + '%';
 const tone = n => n > 0 ? 'up' : n < 0 ? 'down' : '';
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
-const monthLabel = d => `${d.slice(0, 4)}년 ${+d.slice(5, 7)}월`;
-const shortMonth = d => `${d.slice(2, 4)}.${d.slice(5, 7)}`;
+const monthLabel = d => `${d.slice(0, 4)}년 ${+d.slice(5, 7)}월 ${+d.slice(8, 10)}일`;
+const shortMonth = d => `${+d.slice(5, 7)}.${d.slice(8, 10)}`;
 const qtyText = q => q == null ? '' : (+q).toLocaleString('ko-KR', { maximumFractionDigits: 4 });
 const accName = id => (ACC.get(id) || {}).name || '계좌';
 const sum = (list, f) => list.reduce((s, x) => s + f(x), 0);
@@ -193,10 +193,10 @@ async function load(){
 function footer(){
   if (VIEW && VIEW !== 'summary') return '';
   const at = loadedAt ? new Date(loadedAt).toLocaleTimeString('ko-KR', { hour:'numeric', minute:'2-digit' }) : '';
-  return `<div class="foot">${error && loadedAt ? `<span class="warn">${esc(error)}</span> · ` : ''}Notion 월별 스냅샷·보유자산 기준 · ${at} 불러옴</div>`;
+  return `<div class="foot">${error && loadedAt ? `<span class="warn">${esc(error)}</span> · ` : ''}Notion 기준일별 결산·보유자산 기준 · ${at} 불러옴</div>`;
 }
 
-// 총자산 추이: area line of the 전체 기말자산 by month, the chosen month marked. W×H is the drawing size in pixels.
+// 총자산 추이: area line of the 전체 기말자산 by 기준일, the chosen one marked. W×H is the drawing size in pixels.
 function trendSvg(points, W, H){
   const showRates = points.length > 1 && W / points.length >= 46;
   const L = 8, R = 8, T = 22, B = showRates ? 42 : 26;
@@ -226,7 +226,7 @@ function trendSvg(points, W, H){
   return s + '</svg>';
 }
 
-// 자산 배분: donut of the chosen month's 원화평가금액, by 자산구분 or by 계좌.
+// 자산 배분: donut of the chosen 기준일's 원화평가금액, by 자산구분 or by 계좌.
 function donutSvg(parts, total){
   const R = 64, C = 2 * Math.PI * R;
   let off = 0, s = `<svg viewBox="0 0 172 172" role="img" aria-label="자산 배분"><g transform="rotate(-90 86 86)">
@@ -242,25 +242,27 @@ function donutSvg(parts, total){
     <text x="86" y="101" text-anchor="middle" font-size="18" font-weight="700" fill="#2f2f2f">${shortWon(total)}</text></svg>`;
 }
 
-// What every section needs for the chosen month.
+// What every section needs for the chosen 기준일. The 전체 결산 sums each account's latest 결산 on or before it,
+// so an account shows its own latest date and holdings.
 function model(){
   const mi = MONTHS.indexOf(ui.m);
   const tot = SNAP.find(s => s.scope === '전체' && s.d === ui.m);
   const prev = mi > 0 ? SNAP.find(s => s.scope === '전체' && s.d === MONTHS[mi - 1]) : null;
   const included = tot.acc || [];
-  const accSnaps = SNAP.filter(s => s.scope === '계좌' && s.d === ui.m);
+  const accSnaps = SNAP.filter(s => s.scope === '계좌' && s.d <= ui.m).sort((a, b) => a.d < b.d ? 1 : -1);
   const snapOf = id => accSnaps.find(s => (s.acc || []).includes(id));
   const color = new Map(included.map((id, i) => [id, ACCOUNT_COLORS[i % ACCOUNT_COLORS.length]]));
-  const holds = HOLD.filter(h => h.d === ui.m && (!included.length || included.includes(h.acc)));
+  const dayOf = new Map(included.map(id => [id, (snapOf(id) || {}).d]));
+  const holds = HOLD.filter(h => included.length ? h.d === dayOf.get(h.acc) : h.d === ui.m);
   return { mi, tot, prev, included, snapOf, color, holds, holdTotal: sum(holds, h => h.value) };
 }
 
-const mo = () => VIEW ? `<i class="mo">${+ui.m.slice(5, 7)}월</i>` : '';
+const mo = () => VIEW ? `<i class="mo">${shortMonth(ui.m)}</i>` : '';
 
 function headHtml(M){
   return `<div class="head">
     <h1>투자 포트폴리오</h1>
-    <div class="month"><button data-mv="-1" ${M.mi <= 0 ? 'disabled' : ''} aria-label="이전 달">‹</button><b>${monthLabel(ui.m)}</b><button data-mv="1" ${M.mi >= MONTHS.length - 1 ? 'disabled' : ''} aria-label="다음 달">›</button></div>
+    <div class="month"><button data-mv="-1" ${M.mi <= 0 ? 'disabled' : ''} aria-label="이전 기준일">‹</button><b>${monthLabel(ui.m)}</b><button data-mv="1" ${M.mi >= MONTHS.length - 1 ? 'disabled' : ''} aria-label="다음 기준일">›</button></div>
     <button class="chip refresh" data-refresh ${loading ? 'disabled' : ''}>${loading ? '불러오는 중…' : '↻ 새로고침'}</button>
   </div>`;
 }
@@ -270,10 +272,10 @@ function statsHtml({ mi, tot, prev, included }){
   const stat = (k, v, s, cls = '', scls = '') => `<div class="stat"><div class="k">${k}</div><div class="v ${cls}">${v}</div><div class="s ${scls}">${s}</div></div>`;
   return [
     stat('총자산', `${won(tot.end)}<small>원</small>`,
-      diff == null ? `계좌 ${included.length}개 합산` : `전월 대비 ${signWon(diff)}원`, '', diff == null ? '' : tone(diff)),
+      diff == null ? `계좌 ${included.length}개 합산` : `직전 기준일 대비 ${signWon(diff)}원`, '', diff == null ? '' : tone(diff)),
     tot.pnl == null
-      ? stat('이번 달 손익', '—', mi === 0 ? '첫 결산이라 비교할 전월이 없어요' : '순입금을 확인할 수 없어 계산하지 않았어요')
-      : stat('이번 달 손익', `${signWon(tot.pnl)}<small>원</small>`, tot.rate == null ? '' : `수익률 ${pct(tot.rate)}`, tone(tot.pnl), tone(tot.rate)),
+      ? stat('기간 손익', '—', mi === 0 ? '첫 결산이라 비교할 직전 기준일이 없어요' : '순입금을 확인할 수 없어 계산하지 않았어요')
+      : stat('기간 손익', `${signWon(tot.pnl)}<small>원</small>`, tot.rate == null ? '' : `수익률(직전 기준일 대비) ${pct(tot.rate)}`, tone(tot.pnl), tone(tot.rate)),
     tot.cumPnl == null
       ? stat('누적 손익', '—', '두 번째 결산부터 쌓여요')
       : stat('누적 손익', `${signWon(tot.cumPnl)}<small>원</small>`, tot.cumRate == null ? '' : `누적 수익률 ${pct(tot.cumRate)}`, tone(tot.cumPnl), tone(tot.cumRate)),
@@ -286,7 +288,7 @@ function trendHtml(){
   const showRates = points.length > 1 && points.length <= 12;
   const [W, H] = VIEW ? [Math.max(220, innerWidth - 34), Math.max(120, innerHeight - 68)] : [460, showRates ? 206 : 190];
   return `<div class="card trend">
-    <div class="card-h"><b>총자산 추이${mo()}</b><span>${points.length > 1 ? `${MONTHS.length}개월` : '2개월째부터 선으로 이어져요'}</span></div>
+    <div class="card-h"><b>총자산 추이${mo()}</b><span>${points.length > 1 ? `기준일 ${MONTHS.length}개` : '두 번째 기준일부터 선으로 이어져요'}</span></div>
     <div class="fill">${trendSvg(points, W, H)}</div>
   </div>`;
 }
@@ -307,7 +309,7 @@ function allocHtml({ holds, holdTotal, color }){
   const size = VIEW ? Math.round(clamp(Math.min(innerHeight - 76, innerWidth * 0.42), 100, 200)) : 0;
   return `<div class="card">
     <div class="card-h"><b>자산 배분${mo()}</b><div class="seg"><button class="${ui.by === 'asset' ? 'on' : ''}" data-by="asset">자산구분</button><button class="${ui.by === 'account' ? 'on' : ''}" data-by="account">계좌</button></div></div>
-    <div class="fill">${parts.length ? `<div class="alloc"${size ? ` style="grid-template-columns:${size}px minmax(0,1fr)"` : ''}>${donutSvg(parts, holdTotal)}<div class="legend">${legend}</div></div>` : '<div class="empty">이 달 보유자산이 없어요.</div>'}</div>
+    <div class="fill">${parts.length ? `<div class="alloc"${size ? ` style="grid-template-columns:${size}px minmax(0,1fr)"` : ''}>${donutSvg(parts, holdTotal)}<div class="legend">${legend}</div></div>` : '<div class="empty">이 기준일 보유자산이 없어요.</div>'}</div>
   </div>`;
 }
 
@@ -316,14 +318,15 @@ function accountsHtml({ tot, included, snapOf, color }){
   const maxEnd = Math.max(1, ...included.map(id => (snapOf(id) || {}).end || 0));
   const rows = included.map(id => {
     const s = snapOf(id) || {}, share = tot.end > 0 && s.end != null ? s.end / tot.end * 100 : 0;
-    const r = s.pnl == null ? '<span style="color:var(--ink3)">첫 결산</span>'
+    const r = s.d && s.d !== ui.m ? `<span style="color:var(--ink3)">${s.d.slice(5)} 잔고</span>`
+      : s.pnl == null ? '<span style="color:var(--ink3)">첫 결산</span>'
       : `<span class="${tone(s.pnl)}">${signWon(s.pnl)}</span>${s.rate == null ? '' : ` <span class="${tone(s.rate)}">${pct(s.rate)}</span>`}`;
     return `<button class="acct${ui.acc === id ? ' on' : ''}" data-acc="${esc(id)}">
       <span class="n">${esc(accName(id))}</span>
       <span class="track"><span class="fill-bar" style="width:${(s.end || 0) / maxEnd * 100}%;background:${color.get(id)}"></span></span>
       <span class="a">${s.end == null ? '—' : won(s.end)}<small>${share.toFixed(1)}%</small></span>
       <span class="r">${r}</span></button>`;
-  }).join('') + missing.map(a => `<div class="acct miss"><span class="n">${esc(a.name)}</span><span class="track"></span><span class="a">—</span><span class="r" style="color:var(--ink3)">${+ui.m.slice(5, 7)}월 잔고 없음 · 합산 제외</span></div>`).join('');
+  }).join('') + missing.map(a => `<div class="acct miss"><span class="n">${esc(a.name)}</span><span class="track"></span><span class="a">—</span><span class="r" style="color:var(--ink3)">잔고 없음 · 합산 제외</span></div>`).join('');
   return `<div class="card accts">
     <div class="card-h"><b>계좌별${mo()}</b><span>${included.length}개 합산${missing.length ? ` · ${missing.length}개 제외` : ''}</span></div>
     <div class="fill">${rows}</div>
@@ -359,7 +362,7 @@ function render(){
     app.innerHTML = `<div class="status">${error ? `<b>위젯을 띄우지 못했어요</b><br>${esc(error)}<br><button class="chip" data-refresh>다시 시도</button>` : '불러오는 중…'}</div>`;
     return;
   }
-  if (!MONTHS.length){ app.innerHTML = `<div class="status"><b>아직 확인 완료된 월말 결산이 없어요.</b><br>월별 자료 업로드에 잔고 파일을 올리고 처리 요청을 하면 여기에 나타나요.</div>${footer()}`; return; }
+  if (!MONTHS.length){ app.innerHTML = `<div class="status"><b>아직 확인 완료된 결산이 없어요.</b><br>월별 자료 업로드에 잔고 파일을 올리고 처리 요청을 하면 여기에 나타나요.</div>${footer()}`; return; }
   const M = model();
   const scroll = [...app.querySelectorAll('.fill')].map(f => f.scrollTop);
   app.innerHTML =
