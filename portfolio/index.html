@@ -42,6 +42,9 @@ button{font:inherit;color:inherit;cursor:pointer}
 .stat .s{font-size:12px;color:var(--ink3);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .up{color:var(--up)} .down{color:var(--down)}
 .stat .s.up{color:var(--up)} .stat .s.down{color:var(--down)}
+.sline{grid-column:1/-1;padding:10px 16px 0;font-size:12px;color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sline b{font-weight:600;color:var(--ink2)} .sline .up{color:var(--up)} .sline .down{color:var(--down)}
+.part .sline{padding:0 12px}
 .grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:14px;align-items:stretch;margin-bottom:14px}
 .card-h{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 12px}
 .card-h b{font-size:16px}
@@ -140,7 +143,10 @@ const API = 'https://script.google.com/macros/s/' + SCRIPT_ID + '/exec?d=portfol
 // #…&v=… shows one section, sized to fit a Notion embed as it is created (no resizing needed); without it the whole dashboard shows.
 const VIEW = ['summary', 'trend', 'alloc', 'accounts', 'holdings'].includes(PARAMS.get('v')) ? PARAMS.get('v') : '';
 if (VIEW) document.documentElement.classList.add('part');
-const ASSET_COLORS = { '국내주식':'#45b195', '해외주식':'#4a7fd6', 'ETF':'#8b6cc9', '채권':'#e8a14b', '가상자산':'#e0b33c', '현금·예수금':'#a7a7a7', '기타':'#cfcfcf' };
+const ASSET_COLORS = { '국내주식':'#45b195', '해외주식':'#4a7fd6', '채권':'#e8a14b', '금':'#e0b33c', '리츠·부동산':'#c98bb9', '가상자산':'#5bb8d6',
+  '현금':'#a7a7a7', 'ETF':'#8b6cc9', '현금·예수금':'#a7a7a7', '기타':'#cfcfcf' };
+// 자산군 (what a holding is invested in) from the sync; older answers only have 자산구분.
+const cls = h => h.cls || (h.asset === '현금·예수금' ? '현금' : h.asset);
 const ACCOUNT_COLORS = ['#45b195', '#4a7fd6', '#8b6cc9', '#e8a14b', '#e0574f', '#5bb8d6', '#a7a7a7', '#c98bb9'];
 const ui = { m: '', by: 'asset', acc: '', asset: '' };
 let ACC = new Map(), SNAP = [], HOLD = [], MONTHS = [], loadedAt = 0, loading = false, error = '';
@@ -226,7 +232,7 @@ function trendSvg(points, W, H){
   return s + '</svg>';
 }
 
-// 자산 배분: donut of the chosen 기준일's 원화평가금액, by 자산구분 or by 계좌.
+// 자산 배분: donut of the chosen 기준일's 원화평가금액, by 자산군 or by 계좌.
 function donutSvg(parts, total){
   const R = 64, C = 2 * Math.PI * R;
   let off = 0, s = `<svg viewBox="0 0 172 172" role="img" aria-label="자산 배분"><g transform="rotate(-90 86 86)">
@@ -254,7 +260,10 @@ function model(){
   const color = new Map(included.map((id, i) => [id, ACCOUNT_COLORS[i % ACCOUNT_COLORS.length]]));
   const dayOf = new Map(included.map(id => [id, (snapOf(id) || {}).d]));
   const holds = HOLD.filter(h => included.length ? h.d === dayOf.get(h.acc) : h.d === ui.m);
-  return { mi, tot, prev, included, snapOf, color, holds, holdTotal: sum(holds, h => h.value) };
+  const priced = holds.filter(h => h.asset !== '현금·예수금');
+  const costed = priced.filter(h => h.cost != null && h.pnl != null);
+  return { mi, tot, prev, included, snapOf, color, holds, holdTotal: sum(holds, h => h.value),
+    held: { pnl: sum(costed, h => h.pnl), cost: sum(costed, h => h.cost), n: costed.length, missing: priced.length - costed.length } };
 }
 
 const mo = () => VIEW ? `<i class="mo">${shortMonth(ui.m)}</i>` : '';
@@ -267,7 +276,7 @@ function headHtml(M){
   </div>`;
 }
 
-function statsHtml({ mi, tot, prev, included }){
+function statsHtml({ mi, tot, prev, included, held }){
   const diff = prev ? tot.end - prev.end : null;
   const stat = (k, v, s, cls = '', scls = '') => `<div class="stat"><div class="k">${k}</div><div class="v ${cls}">${v}</div><div class="s ${scls}">${s}</div></div>`;
   return [
@@ -279,8 +288,14 @@ function statsHtml({ mi, tot, prev, included }){
     tot.cumPnl == null
       ? stat('누적 손익', '—', '두 번째 결산부터 쌓여요')
       : stat('누적 손익', `${signWon(tot.cumPnl)}<small>원</small>`, tot.cumRate == null ? '' : `누적 수익률 ${pct(tot.cumRate)}`, tone(tot.cumPnl), tone(tot.cumRate)),
-    stat('배당·이자', `${won(tot.income || 0)}<small>원</small>`, tot.net == null ? '순입금 정보 없음' : `순입금 ${signWon(tot.net)}원`),
-  ].join('');
+    !held.n
+      ? stat('보유 평가손익', '—', '종목 매입가를 넣으면 보여요')
+      : stat('보유 평가손익', `${signWon(held.pnl)}<small>원</small>`,
+          `${held.missing ? '원금' : '매입원금'} 대비 ${held.cost > 0 ? pct(held.pnl / held.cost) : '—'}${held.missing ? ` · ${held.missing}종목 제외` : ''}`, tone(held.pnl), tone(held.pnl)),
+  ].join('') + `<div class="sline">${[
+    tot.realized === undefined ? '' : `실현손익 <b class="${tone(tot.realized)}">${tot.realized == null ? '—' : signWon(tot.realized) + '원'}</b>`,
+    `배당·이자 <b>${won(tot.income || 0)}원</b>`,
+    `순입금 <b>${tot.net == null ? '정보 없음' : signWon(tot.net) + '원'}</b>`].filter(Boolean).join(' · ')}</div>`;
 }
 
 function trendHtml(){
@@ -296,7 +311,7 @@ function trendHtml(){
 function allocHtml({ holds, holdTotal, color }){
   const groups = new Map();
   for (const h of holds){
-    const key = ui.by === 'asset' ? h.asset : h.acc;
+    const key = ui.by === 'asset' ? cls(h) : h.acc;
     groups.set(key, (groups.get(key) || 0) + h.value);
   }
   const parts = [...groups].filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).map(([k, v]) => ({
@@ -308,7 +323,7 @@ function allocHtml({ holds, holdTotal, color }){
       <span class="p">${holdTotal > 0 ? (p.v / holdTotal * 100).toFixed(1) : '0.0'}%<small>${shortWon(p.v)}</small></span></button>`).join('');
   const size = VIEW ? Math.round(clamp(Math.min(innerHeight - 76, innerWidth * 0.42), 100, 200)) : 0;
   return `<div class="card">
-    <div class="card-h"><b>자산 배분${mo()}</b><div class="seg"><button class="${ui.by === 'asset' ? 'on' : ''}" data-by="asset">자산구분</button><button class="${ui.by === 'account' ? 'on' : ''}" data-by="account">계좌</button></div></div>
+    <div class="card-h"><b>자산 배분${mo()}</b><div class="seg"><button class="${ui.by === 'asset' ? 'on' : ''}" data-by="asset">자산군</button><button class="${ui.by === 'account' ? 'on' : ''}" data-by="account">계좌</button></div></div>
     <div class="fill">${parts.length ? `<div class="alloc"${size ? ` style="grid-template-columns:${size}px minmax(0,1fr)"` : ''}>${donutSvg(parts, holdTotal)}<div class="legend">${legend}</div></div>` : '<div class="empty">이 기준일 보유자산이 없어요.</div>'}</div>
   </div>`;
 }
@@ -336,21 +351,21 @@ function accountsHtml({ tot, included, snapOf, color }){
 function holdingsHtml({ holds, holdTotal, included }){
   let list = holds;
   if (ui.acc) list = list.filter(h => h.acc === ui.acc);
-  if (ui.asset) list = list.filter(h => h.asset === ui.asset);
+  if (ui.asset) list = list.filter(h => cls(h) === ui.asset);
   list = [...list].sort((a, b) => b.value - a.value);
   const filters = [ui.acc && `<button class="chip x" data-clear="acc">${esc(accName(ui.acc))}</button>`,
                    ui.asset && `<button class="chip x" data-clear="asset">${esc(ui.asset)}</button>`].filter(Boolean).join('');
   const rows = list.map(h => {
     const cash = h.asset === '현금·예수금';
-    const meta = [included.length > 1 && !ui.acc ? accName(h.acc) : '', h.asset,
+    const meta = [included.length > 1 && !ui.acc ? accName(h.acc) : '', cls(h),
                   !cash && h.qty != null ? `${qtyText(h.qty)}주` : cash && h.cur && h.cur !== 'KRW' && h.qty != null ? `${qtyText(h.qty)} ${h.cur}` : ''].filter(Boolean).map(esc).join(' · ');
-    return `<div class="hold"><i class="dot" style="background:${ASSET_COLORS[h.asset] || ASSET_COLORS['기타']}"></i>
+    return `<div class="hold"><i class="dot" style="background:${ASSET_COLORS[cls(h)] || ASSET_COLORS['기타']}"></i>
       <b class="nm">${esc(h.name)}</b><em class="mt">${meta}</em>
       <span class="vl">${won(h.value)}</span>
       <span class="sh">${holdTotal > 0 ? (h.value / holdTotal * 100).toFixed(1) : '0.0'}%</span>
       <span class="rt ${h.rate == null ? '' : tone(h.rate)}">${h.rate == null ? '' : pct(h.rate)}</span></div>`;
   }).join('');
-  const th = `<div class="hold th"><i class="dot"></i><span class="nm">종목</span><span class="mt">계좌 · 구분 · 수량</span><span class="vl">평가금액</span><span class="sh">비중</span><span class="rt">수익률</span></div>`;
+  const th = `<div class="hold th"><i class="dot"></i><span class="nm">종목</span><span class="mt">계좌 · 자산군 · 수량</span><span class="vl">평가금액</span><span class="sh">비중</span><span class="rt">수익률</span></div>`;
   return `<div class="card">
     <div class="list-h"><b>보유 종목${mo()}</b><span>${list.length}개</span>${filters ? `<div class="chips">${filters}</div>` : ''}</div>
     <div class="fill">${rows ? th + rows : '<div class="empty">조건에 맞는 종목이 없어요.</div>'}</div>
