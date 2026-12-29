@@ -79,13 +79,13 @@ function readPortfolio_() {
     if (sel_(P['집계 상태']) !== '확인 완료' || !day(P['기준일'])) return;
     snapshots.push({ d: day(P['기준일']), scope: sel_(P['범위']), acc: rel(P['계좌']), begin: num(P['기초자산']), end: num(P['기말자산']),
       net: num(P['순입금']), income: num(P['배당·이자']), pnl: num(P['월손익']), rate: num(P['월수익률']),
-      cumPnl: num(P['누적손익']), cumRate: num(P['누적수익률']) });
+      cumPnl: num(P['누적손익']), cumRate: num(P['누적수익률']), realized: num(P['실현손익']) });
   });
   const holdings = [];
   queryAll_(PORTFOLIO.holdings).forEach(p => {
     const P = p.properties || {};
     if (!day(P['기준일'])) return;
-    holdings.push({ d: day(P['기준일']), acc: rel(P['계좌'])[0] || '', name: text_(P['종목명']), asset: sel_(P['자산구분']) || '기타',
+    holdings.push({ d: day(P['기준일']), acc: rel(P['계좌'])[0] || '', name: text_(P['종목명']), asset: sel_(P['자산구분']) || '기타', cls: sel_(P['자산군']),
       cur: sel_(P['거래통화']), qty: num(P['수량']), value: num(P['원화평가금액']) || 0, cost: num(P['원화매입원금']),
       pnl: num(P['평가손익']), rate: num(P['평가수익률']) });
   });
